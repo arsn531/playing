@@ -1,0 +1,2027 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>一粒万倍 - 米粒拾いインクリメンタルゲーム</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@600;800&family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
+  <style>
+    /* 画面全体の高さを厳密に固定し、タブ切り替え等でディスプレイサイズを超過しないようにする */
+    html, body {
+      height: 100%;
+      height: 100dvh;
+      max-height: 100vh;
+      max-height: 100dvh;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      font-family: 'Zen Maru Gothic', sans-serif;
+      background-color: #f4efe6;
+      background-image:
+        radial-gradient(#dcd3c1 1px, transparent 1px),
+        radial-gradient(#e5dec9 1px, #f4efe6 1px);
+      background-size: 24px 24px;
+      background-position: 0 0, 12px 12px;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+
+    .font-mincho {
+      font-family: 'Shippori Mincho', serif;
+    }
+
+    /* カスタムスクロールバーとスクロール時の縦揺れ防止 */
+    .wafu-scroll {
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      scrollbar-gutter: stable;
+      contain: layout paint;
+      transform: translateZ(0);
+      -webkit-overflow-scrolling: touch;
+    }
+    .wafu-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .wafu-scroll::-webkit-scrollbar-track {
+      background: rgba(180, 165, 140, 0.15);
+      border-radius: 9999px;
+    }
+    .wafu-scroll::-webkit-scrollbar-thumb {
+      background: rgba(139, 115, 85, 0.45);
+      border-radius: 9999px;
+    }
+    .wafu-scroll::-webkit-scrollbar-thumb:hover {
+      background: rgba(139, 115, 85, 0.7);
+    }
+
+    /* 音量スライダーの和風カスタムスタイル */
+    input[type="range"].wafu-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: #4a3525;
+      height: 5px;
+      border-radius: 9999px;
+      outline: none;
+      border: 1px solid #6b4c35;
+    }
+    input[type="range"].wafu-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #fbbf24;
+      border: 2px solid #fffbeb;
+      cursor: pointer;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+      transition: transform 0.1s ease;
+    }
+    input[type="range"].wafu-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+    input[type="range"].wafu-slider::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #fbbf24;
+      border: 2px solid #fffbeb;
+      cursor: pointer;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+    }
+
+    /* 畳の縁取りフレーム */
+    .tatami-frame {
+      box-shadow:
+        inset 0 0 24px rgba(60, 45, 20, 0.25),
+        0 8px 20px rgba(45, 35, 20, 0.12);
+    }
+
+    /* 和紙カード */
+    .washi-card {
+      background: linear-gradient(180deg, #fcfaf5 0%, #f7f2e7 100%);
+      box-shadow: 0 4px 12px rgba(74, 53, 37, 0.08);
+    }
+
+    /* 通知トーストアニメーション */
+    @keyframes slideUpFade {
+      0% { opacity: 0; transform: translate(-50%, 16px); }
+      15% { opacity: 1; transform: translate(-50%, 0); }
+      85% { opacity: 1; transform: translate(-50%, 0); }
+      100% { opacity: 0; transform: translate(-50%, -10px); }
+    }
+    .toast-anim {
+      animation: slideUpFade 2.6s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+  </style>
+</head>
+<body class="h-full w-full flex flex-col text-[#2c221a]">
+
+  <!-- ヘッダーバー -->
+  <header class="shrink-0 bg-[#2d3b2c] text-[#f4efe6] px-3 sm:px-6 py-2 border-b-4 border-[#1f291e] shadow-md flex items-center justify-between gap-2 z-20">
+    <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+      <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#e6b422] text-[#2d3b2c] flex items-center justify-center font-mincho font-extrabold text-lg sm:text-xl shadow-inner shrink-0">
+        米
+      </div>
+      <div class="min-w-0">
+        <h1 class="font-mincho text-base sm:text-xl font-extrabold tracking-wider flex items-center gap-2 truncate">
+          <span>一粒万倍</span>
+          <span class="hidden md:inline-block text-[11px] font-sans font-normal bg-[#3f523e] px-2 py-0.5 rounded-full text-[#d8e2d7]">米粒拾い放置譚</span>
+        </h1>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <!-- BGM音量コントロール（効果音とは独立） -->
+      <div class="flex items-center gap-1.5 bg-[#3f523e] px-2 py-1 rounded-xl border border-[#566e55]" title="BGM（背景音楽）のON/OFFと音量調整">
+        <button id="btn-bgm" class="hover:text-[#fbbf24] text-xs sm:text-sm font-bold transition flex items-center gap-1 cursor-pointer" title="BGM オン/オフ">
+          <span id="bgm-icon">🎵</span>
+          <span class="hidden lg:inline text-[11px]">BGM</span>
+        </button>
+        <input id="bgm-volume-slider" type="range" min="0" max="100" value="35" class="wafu-slider w-12 sm:w-16 cursor-pointer" aria-label="BGM音量">
+        <span id="bgm-volume-label" class="hidden sm:inline text-[10px] font-bold text-[#d8e2d7] w-7 text-right tabular-nums">35%</span>
+      </div>
+
+      <!-- 効果音コントロール -->
+      <div class="flex items-center gap-1.5 bg-[#3f523e] px-2 py-1 rounded-xl border border-[#566e55]" title="効果音のON/OFFと音量調整">
+        <button id="btn-sound" class="hover:text-[#fbbf24] text-xs sm:text-sm font-bold transition flex items-center gap-1 cursor-pointer" title="効果音 オン/オフ">
+          <span id="sound-icon">🔊</span>
+          <span class="hidden lg:inline text-[11px]">SE</span>
+        </button>
+        <input id="sound-volume-slider" type="range" min="0" max="100" value="50" class="wafu-slider w-12 sm:w-16 cursor-pointer" aria-label="効果音音量">
+        <span id="sound-volume-label" class="hidden sm:inline text-[10px] font-bold text-[#d8e2d7] w-7 text-right tabular-nums">50%</span>
+      </div>
+
+      <button id="btn-save" class="bg-[#3f523e] hover:bg-[#4e664d] active:scale-95 text-xs sm:text-sm px-2.5 py-1.5 rounded-xl border border-[#566e55] transition flex items-center gap-1 cursor-pointer" title="手動セーブ">
+        <span>💾</span>
+        <span class="hidden sm:inline">保存</span>
+      </button>
+
+      <button id="btn-reset-ask" class="bg-[#5c2c2c] hover:bg-[#733737] active:scale-95 text-xs sm:text-sm px-2.5 py-1.5 rounded-xl border border-[#7d3c3c] transition flex items-center gap-1 cursor-pointer" title="データ初期化">
+        <span>🗑️</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- メインコンテンツ（残りの高さを厳密に埋める） -->
+  <main class="flex-1 min-h-0 w-full max-w-7xl mx-auto p-2 sm:p-4 grid grid-cols-1 lg:grid-cols-12 grid-rows-[45%_1fr] lg:grid-rows-1 gap-2.5 sm:gap-4 overflow-hidden">
+
+    <!-- 左エリア：お座敷（Canvasフィールド）＆ 収穫カウンター -->
+    <section class="lg:col-span-7 min-h-0 flex flex-col gap-2 sm:gap-3 overflow-hidden">
+
+      <!-- 所持米ステータスカード -->
+      <div class="shrink-0 washi-card rounded-2xl border-2 border-[#d4c4a8] px-3.5 py-2.5 sm:px-5 sm:py-3.5 flex items-center justify-between gap-2 relative overflow-hidden">
+        <div class="min-w-0 z-10 flex-1">
+          <div class="flex items-center gap-2 text-[11px] sm:text-xs font-bold text-[#7c6348]">
+            <span>現在の所持米</span>
+            <span id="season-badge" class="bg-[#e8dec8] text-[#5c4328] px-2 py-0.5 rounded-full text-[10px]">第1期・新米</span>
+          </div>
+          <div class="font-mincho text-2xl sm:text-4xl font-extrabold text-[#3a2618] my-0.5 tracking-tight truncate tabular-nums">
+            <span id="rice-count">0</span> <span class="text-sm sm:text-xl font-bold">粒</span>
+          </div>
+          <div class="text-[11px] sm:text-xs text-[#6b4c35] font-bold flex flex-wrap items-center gap-x-3 gap-y-0.5 tabular-nums">
+            <span id="unit-conversion" class="inline-block min-w-[7.5em]">換算: 0.000 合</span>
+            <span class="text-[#b83b2b] inline-block min-w-[8.5em]" id="rps-display">自動: 0.0 粒/秒</span>
+            <span class="text-[#b45309] hidden inline-block min-w-[9.5em]" id="seed-bonus-display">🌱 種籾倍率: ×1.00</span>
+          </div>
+        </div>
+
+        <!-- 現在のカーソル性能バッジ -->
+        <div class="shrink-0 bg-[#efe8d8] border border-[#d4c4a8] rounded-xl px-2.5 py-1.5 sm:px-3.5 sm:py-2 text-[11px] sm:text-xs text-[#4a3525] flex flex-col justify-between gap-0.5 sm:gap-1 z-10 tabular-nums">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[#7c6348]">拾う時間:</span>
+            <span id="stat-pick-time" class="font-bold text-[#2d5a27]">10.00秒</span>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[#7c6348]">1回の収穫:</span>
+            <span id="stat-pick-power" class="font-bold text-[#b83b2b]">1 粒</span>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[#7c6348]">カーソル範囲:</span>
+            <span id="stat-pick-radius" class="font-bold text-[#3a2618]">11px</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Canvas ゲームフィールド（畳の上の米粒） -->
+      <div id="canvas-wrapper" class="flex-1 min-h-0 relative rounded-2xl border-4 border-[#3a4a38] tatami-frame overflow-hidden bg-[#9ab07c]">
+        <canvas id="game-canvas" class="block w-full h-full cursor-none"></canvas>
+
+        <!-- 操作ガイド（最初は10秒で1粒の説明） -->
+        <div id="tutorial-hint" class="pointer-events-none absolute top-2.5 left-2.5 right-2.5 flex justify-center">
+          <div class="bg-[#2c221a]/85 text-[#fcfaf5] text-[11px] sm:text-xs px-3.5 py-1.5 rounded-full shadow-lg backdrop-blur-sm border border-[#e6b422]/40 text-center">
+            🌾 米粒にカーソル（指）を合わせ続けると拾えます（最初は<span class="text-[#fbbf24] font-bold">10秒で1粒</span>・クリックで少し早送り）
+          </div>
+        </div>
+
+        <!-- 黄金米フィーバー表示 -->
+        <div id="golden-banner" class="hidden pointer-events-none absolute bottom-3 left-3 bg-[#fffbeb]/95 border-2 border-[#f59e0b] text-[#92400e] px-3 py-1 rounded-xl text-xs font-bold shadow-md flex items-center gap-1.5">
+          <span>✨</span>
+          <span>黄金米が出現中！急いで拾おう（大量ボーナス）</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右エリア：強化・仲間・種籾継承・実績パネル（内部スクロール固定） -->
+    <aside class="lg:col-span-5 min-h-0 flex flex-col washi-card rounded-2xl border-2 border-[#d4c4a8] overflow-hidden">
+
+      <!-- タブ切り替えヘッダー（上部固定） -->
+      <div class="shrink-0 grid grid-cols-4 bg-[#e8dec8] border-b-2 border-[#d4c4a8] p-1 gap-1">
+        <button id="tab-upgrades" class="tab-btn active py-1.5 sm:py-2 px-1 rounded-xl font-bold text-[11px] sm:text-xs transition flex items-center justify-center gap-1 bg-[#fcfaf5] text-[#3a2618] shadow-sm cursor-pointer">
+          <span>👆</span>
+          <span>カーソル</span>
+        </button>
+        <button id="tab-helpers" class="tab-btn py-1.5 sm:py-2 px-1 rounded-xl font-bold text-[11px] sm:text-xs transition flex items-center justify-center gap-1 text-[#6b4c35] hover:bg-[#f4ede0] cursor-pointer">
+          <span>🕊️</span>
+          <span>仲間・自動</span>
+        </button>
+        <button id="tab-prestige" class="tab-btn relative py-1.5 sm:py-2 px-1 rounded-xl font-bold text-[11px] sm:text-xs transition flex items-center justify-center gap-1 text-[#6b4c35] hover:bg-[#f4ede0] cursor-pointer">
+          <span>🌱</span>
+          <span>種籾継承</span>
+          <span id="prestige-dot" class="hidden absolute top-1 right-1 w-2 h-2 rounded-full bg-[#d97706] animate-ping"></span>
+        </button>
+        <button id="tab-achievements" class="tab-btn py-1.5 sm:py-2 px-1 rounded-xl font-bold text-[11px] sm:text-xs transition flex items-center justify-center gap-1 text-[#6b4c35] hover:bg-[#f4ede0] cursor-pointer">
+          <span>🏆</span>
+          <span>実績</span>
+        </button>
+      </div>
+
+      <!-- スクロール可能なコンテンツ領域（この中だけがスクロールする） -->
+      <div id="shop-list" class="flex-1 min-h-0 overflow-y-auto wafu-scroll p-2.5 sm:p-3.5 space-y-2.5">
+        <!-- JSで動的に描画 -->
+      </div>
+    </aside>
+
+  </main>
+
+  <!-- トースト通知コンテナ -->
+  <div id="toast-container" class="pointer-events-none fixed bottom-5 left-1/2 z-50 flex flex-col items-center gap-2"></div>
+
+  <!-- リセット確認モーダル -->
+  <div id="reset-modal" class="hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="washi-card max-w-sm w-full rounded-2xl border-2 border-[#d4c4a8] p-5 shadow-2xl text-center">
+      <div class="text-3xl mb-2">🍚</div>
+      <h3 class="font-mincho text-lg font-extrabold text-[#3a2618] mb-1">セーブデータを初期化しますか？</h3>
+      <p class="text-xs text-[#6b4c35] mb-4 leading-relaxed">
+        これまでに拾い集めた米粒や強化状態、黄金の種籾・実績がすべて最初の状態に戻ります。
+      </p>
+      <div class="flex gap-2 justify-center">
+        <button id="btn-reset-cancel" class="flex-1 py-2 px-3 rounded-xl bg-[#e8dec8] hover:bg-[#dcd0b6] text-[#4a3525] font-bold text-xs transition cursor-pointer">
+          やめる
+        </button>
+        <button id="btn-reset-confirm" class="flex-1 py-2 px-3 rounded-xl bg-[#b83b2b] hover:bg-[#9c2f21] text-white font-bold text-xs transition cursor-pointer">
+          初期化する
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- プレステージ（種籾継承）確認モーダル -->
+  <div id="prestige-modal" class="hidden fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="washi-card max-w-md w-full rounded-2xl border-2 border-[#d97706] p-5 shadow-2xl text-center">
+      <div class="text-4xl mb-2">🌱✨</div>
+      <h3 class="font-mincho text-xl font-extrabold text-[#78350f] mb-1">黄金の種籾を継承して新シーズンへ</h3>
+      <p class="text-xs text-[#5c4328] mb-3 leading-relaxed">
+        現在の所持米・通常強化・仲間をリセットし、今期の収穫量に応じた<strong>「黄金の種籾」</strong>を次の世代へ引き継ぎます。
+      </p>
+      <div class="bg-[#fffbeb] border border-[#f59e0b] rounded-xl p-3 mb-4 text-xs space-y-1">
+        <div class="flex justify-between">
+          <span class="text-[#78350f]">今回獲得できる黄金の種籾:</span>
+          <span id="modal-gain-seeds" class="font-extrabold text-[#b45309] tabular-nums">+0 粒</span>
+        </div>
+        <div class="flex justify-between">
+          <span class="text-[#78350f]">継承後の永続生産ボーナス:</span>
+          <span id="modal-next-bonus" class="font-extrabold text-[#2d5a27] tabular-nums">×1.00</span>
+        </div>
+      </div>
+      <div class="flex gap-2 justify-center">
+        <button id="btn-prestige-cancel" class="flex-1 py-2.5 px-3 rounded-xl bg-[#e8dec8] hover:bg-[#dcd0b6] text-[#4a3525] font-bold text-xs transition cursor-pointer">
+          まだ続ける
+        </button>
+        <button id="btn-prestige-confirm" class="flex-1 py-2.5 px-3 rounded-xl bg-gradient-to-r from-[#d97706] to-[#b45309] hover:from-[#b45309] hover:to-[#92400e] text-white font-bold text-xs shadow-md transition cursor-pointer">
+          種籾を継承する
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. 効果音（SE）＆ 和風背景音楽（BGM）エンジン (Web Audio API)
+    // =========================================================================
+    class SoundManager {
+      constructor() {
+        this.ctx = null;
+        // 効果音（SE）設定
+        this.enabled = true;
+        this.volume = 0.5;
+        // BGM（背景音楽）設定（効果音とは完全独立）
+        this.bgmEnabled = true;
+        this.bgmVolume = 0.35;
+        this.bgmMasterGain = null;
+        this.bgmTimer = null;
+        this.bgmStep = 0;
+        this.bgmRunning = false;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) {
+            this.ctx = new AudioCtx();
+          }
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+        if (this.ctx && !this.bgmMasterGain) {
+          this.bgmMasterGain = this.ctx.createGain();
+          this.bgmMasterGain.gain.setValueAtTime(
+            this.bgmEnabled ? this.bgmVolume * 0.28 : 0,
+            this.ctx.currentTime
+          );
+          this.bgmMasterGain.connect(this.ctx.destination);
+        }
+        if (this.ctx && this.bgmEnabled && this.bgmVolume > 0 && !this.bgmRunning) {
+          this.startBgm();
+        }
+      }
+
+      updateBgmGain() {
+        if (this.ctx && this.bgmMasterGain) {
+          const target = (this.bgmEnabled && this.bgmVolume > 0) ? this.bgmVolume * 0.28 : 0;
+          this.bgmMasterGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.08);
+        }
+        if (this.bgmEnabled && this.bgmVolume > 0 && this.ctx && !this.bgmRunning) {
+          this.startBgm();
+        }
+      }
+
+      // 和風ヨナ抜き音階（Dメジャー・ペンタトニック：レ・ミ・ファ#・ラ・シ）の穏やかな自動演奏
+      startBgm() {
+        if (this.bgmRunning) return;
+        this.bgmRunning = true;
+
+        // 琴と風鈴を思わせるゆったりとした旋律パターン（Hz）
+        const melodyPattern = [
+          293.66, 0, 329.63, 369.99,
+          440.00, 0, 369.99, 329.63,
+          293.66, 0, 220.00, 246.94,
+          293.66, 0, 0, 0,
+          440.00, 0, 493.88, 587.33,
+          493.88, 440.00, 369.99, 0,
+          329.63, 369.99, 440.00, 329.63,
+          293.66, 0, 0, 0
+        ];
+
+        const playStep = () => {
+          if (!this.bgmRunning) return;
+
+          if (this.ctx && this.bgmMasterGain && this.bgmEnabled && this.bgmVolume > 0 && this.ctx.state === 'running') {
+            const now = this.ctx.currentTime;
+            const freq = melodyPattern[this.bgmStep % melodyPattern.length];
+
+            // 8拍ごとに田園の風を感じる柔らかい低音ドローン（D3 / A2）を鳴らす
+            if (this.bgmStep % 8 === 0) {
+              const droneFreq = (this.bgmStep % 16 === 0) ? 146.83 : 110.00;
+              const droneOsc = this.ctx.createOscillator();
+              const droneGain = this.ctx.createGain();
+              droneOsc.type = 'sine';
+              droneOsc.frequency.setValueAtTime(droneFreq, now);
+              droneGain.gain.setValueAtTime(0.0001, now);
+              droneGain.gain.linearRampToValueAtTime(0.22, now + 0.6);
+              droneGain.gain.exponentialRampToValueAtTime(0.0001, now + 3.4);
+              droneOsc.connect(droneGain);
+              droneGain.connect(this.bgmMasterGain);
+              droneOsc.start(now);
+              droneOsc.stop(now + 3.5);
+            }
+
+            // 琴の撥弦を模した倍音付きの温かい音色
+            if (freq > 0) {
+              const osc1 = this.ctx.createOscillator();
+              const osc2 = this.ctx.createOscillator();
+              const noteGain = this.ctx.createGain();
+
+              osc1.type = 'triangle';
+              osc2.type = 'sine';
+              osc1.frequency.setValueAtTime(freq, now);
+              osc2.frequency.setValueAtTime(freq * 2, now); // オクターブ上の優しい倍音
+
+              const osc2Gain = this.ctx.createGain();
+              osc2Gain.gain.setValueAtTime(0.18, now);
+
+              noteGain.gain.setValueAtTime(0.0001, now);
+              noteGain.gain.linearRampToValueAtTime(0.32, now + 0.03);
+              noteGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.45);
+
+              osc1.connect(noteGain);
+              osc2.connect(osc2Gain);
+              osc2Gain.connect(noteGain);
+              noteGain.connect(this.bgmMasterGain);
+
+              osc1.start(now);
+              osc2.start(now);
+              osc1.stop(now + 1.5);
+              osc2.stop(now + 1.5);
+            }
+
+            this.bgmStep++;
+          }
+
+          this.bgmTimer = setTimeout(playStep, 520);
+        };
+
+        playStep();
+      }
+
+      playTone(freq, type, duration, gainPeak = 0.25, slideTo = null) {
+        if (!this.enabled || this.volume <= 0) return;
+        this.init();
+        if (!this.ctx) return;
+
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        const scaledPeak = gainPeak * this.volume;
+
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (slideTo) {
+          osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+        }
+
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.linearRampToValueAtTime(Math.max(0.0002, scaledPeak), now + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+
+        osc.start(now);
+        osc.stop(now + duration + 0.02);
+      }
+
+      playPick(isGolden = false) {
+        if (isGolden) {
+          this.playTone(880, 'sine', 0.22, 0.28, 1320);
+          setTimeout(() => this.playTone(1320, 'triangle', 0.28, 0.25, 1760), 70);
+        } else {
+          const pitch = 560 + Math.random() * 140;
+          this.playTone(pitch, 'sine', 0.11, 0.2, pitch * 1.25);
+        }
+      }
+
+      playTap() {
+        this.playTone(340, 'triangle', 0.05, 0.1, 260);
+      }
+
+      playUpgrade() {
+        this.playTone(440, 'triangle', 0.14, 0.22);
+        setTimeout(() => this.playTone(660, 'triangle', 0.18, 0.22), 65);
+      }
+
+      playPrestige() {
+        const notes = [440, 554.37, 659.25, 880];
+        notes.forEach((n, idx) => {
+          setTimeout(() => this.playTone(n, 'triangle', 0.35, 0.25), idx * 90);
+        });
+      }
+    }
+
+    const sound = new SoundManager();
+
+    // =========================================================================
+    // 2. ゲームデータ定義（強化・仲間・種籾プレステージ・実績）
+    // =========================================================================
+    const UPGRADE_DEFS = [
+      {
+        id: 'speed',
+        name: '指先の器用さ',
+        icon: '🥢',
+        desc: '1粒拾うのにかかる時間を短縮します（初期10.0秒）',
+        baseCost: 3,
+        costMult: 1.62,
+        maxLevel: 30,
+        effectText: (lv) => `${getPickDuration(lv).toFixed(2)}秒 → ${getPickDuration(lv + 1).toFixed(2)}秒`
+      },
+      {
+        id: 'radius',
+        name: '拾い範囲拡大',
+        icon: '⭕',
+        desc: 'カーソルが米粒を捉える範囲を広げます（初期11px）',
+        baseCost: 8,
+        costMult: 1.85,
+        maxLevel: 18,
+        effectText: (lv) => `${getPickRadius(lv)}px → ${getPickRadius(lv + 1)}px`
+      },
+      {
+        id: 'power',
+        name: '一粒の重み',
+        icon: '🌾',
+        desc: '1粒拾った時の獲得米粒数と仲間の効率が増えます',
+        baseCost: 22,
+        costMult: 1.95,
+        maxLevel: 50,
+        effectText: (lv) => `基本収穫 ×${getPickPowerMultiplier(lv).toFixed(2)} → ×${getPickPowerMultiplier(lv + 1).toFixed(2)}`
+      },
+      {
+        id: 'golden',
+        name: '黄金米の目利き',
+        icon: '✨',
+        desc: '稀に出現する「黄金米」の出現率と報酬が増えます',
+        baseCost: 75,
+        costMult: 2.15,
+        maxLevel: 15,
+        effectText: (lv) => `報酬 ×${15 + lv * 8} → ×${15 + (lv + 1) * 8}`
+      },
+      {
+        id: 'tap',
+        name: '早摘みタップ',
+        icon: '👇',
+        desc: '米粒をクリック/タップした時のゲージ進行量を増やします',
+        baseCost: 15,
+        costMult: 1.78,
+        maxLevel: 20,
+        effectText: (lv) => `+${(10 + lv * 5)}% → +${(10 + (lv + 1) * 5)}%`
+      },
+      {
+        id: 'spawn',
+        name: '豊作の気配',
+        icon: '🧺',
+        desc: '畳の上に同時に存在する米粒の上限と湧き速度が増えます',
+        baseCost: 35,
+        costMult: 2.0,
+        maxLevel: 15,
+        effectText: (lv) => `最大 ${14 + lv * 4}粒 → ${14 + (lv + 1) * 4}粒`
+      }
+    ];
+
+    const HELPER_DEFS = [
+      {
+        id: 'apprentice',
+        name: '見習い指先',
+        icon: '🤏',
+        desc: '20秒に1粒ペースでコツコツと米粒をつまみ上げます',
+        baseCost: 25,
+        costMult: 1.28,
+        baseRps: 0.05
+      },
+      {
+        id: 'sparrow',
+        name: '恩返しスズメ',
+        icon: '🐦',
+        desc: '畳の隅から米粒をくちばしで運んでくれます',
+        baseCost: 160,
+        costMult: 1.30,
+        baseRps: 0.4
+      },
+      {
+        id: 'chopsticks',
+        name: '職人の割り箸',
+        icon: '🥢',
+        desc: '目にも留まらぬ早業で米粒を挟み続けます',
+        baseCost: 1100,
+        costMult: 1.32,
+        baseRps: 3.0
+      },
+      {
+        id: 'kobito',
+        name: 'おむすび小人',
+        icon: '🍙',
+        desc: '畳の下に住む小人たちが総出で米粒を転がしてきます',
+        baseCost: 8500,
+        costMult: 1.34,
+        baseRps: 22.0
+      },
+      {
+        id: 'reclamation',
+        name: '里山の開墾',
+        icon: '🚜',
+        desc: '休耕地を切り拓き、豊かな棚田と用水路を整えて収穫量を飛躍させます',
+        baseCost: 26000,
+        costMult: 1.35,
+        baseRps: 65.0
+      },
+      {
+        id: 'cleaner',
+        name: '米専用ロボット掃除機',
+        icon: '🛸',
+        desc: '畳の目に入り込んだ米粒まで吸引・選別します',
+        baseCost: 75000,
+        costMult: 1.36,
+        baseRps: 175.0
+      },
+      {
+        id: 'plant',
+        name: '全自動精米プラント',
+        icon: '🏭',
+        desc: '最新鋭の巨大施設で脱穀・精米・選別を24時間体制でフル稼働させます',
+        baseCost: 220000,
+        costMult: 1.38,
+        baseRps: 480.0
+      },
+      {
+        id: 'galaxy',
+        name: '銀河米農園',
+        icon: '🌌',
+        desc: '天の川の米粒を重力制御で直接茶碗へ転送します',
+        baseCost: 680000,
+        costMult: 1.40,
+        baseRps: 1350.0
+      }
+    ];
+
+    // プレステージ（種籾継承）専用永続強化
+    const PRESTIGE_UPGRADE_DEFS = [
+      {
+        id: 'seedPotency',
+        name: '品種改良・コシヒカリの魂',
+        icon: '🌾',
+        desc: '黄金の種籾1粒あたりの生産倍率ボーナスを高めます（+10% → +15%…）',
+        baseCost: 1,
+        costMult: 2.2,
+        maxLevel: 20,
+        effectText: (lv) => `1粒あたり +${10 + lv * 5}% → +${10 + (lv + 1) * 5}%`
+      },
+      {
+        id: 'ancestralSpeed',
+        name: '先祖伝来の指さばき',
+        icon: '⚡',
+        desc: '継承直後から「指先の器用さ」が強化された状態で開始できます',
+        baseCost: 2,
+        costMult: 2.5,
+        maxLevel: 12,
+        effectText: (lv) => `初期速度 Lv.${lv} → Lv.${lv + 1}`
+      },
+      {
+        id: 'starterPantry',
+        name: '備蓄米の蔵',
+        icon: '🏯',
+        desc: '継承直後から一定量の米粒を持った状態でスタートできます',
+        baseCost: 1,
+        costMult: 2.0,
+        maxLevel: 15,
+        effectText: (lv) => `初期米 ${formatNumber(getStarterRice(lv))}粒 → ${formatNumber(getStarterRice(lv + 1))}粒`
+      },
+      {
+        id: 'goldenBlessing',
+        name: '豊穣神の加護',
+        icon: '⛩️',
+        desc: '黄金米が出現しやすくなり、獲得時の倍率もさらに上昇します',
+        baseCost: 3,
+        costMult: 2.6,
+        maxLevel: 10,
+        effectText: (lv) => `黄金ボーナス ×${(1 + lv * 0.5).toFixed(1)} → ×${(1 + (lv + 1) * 0.5).toFixed(1)}`
+      }
+    ];
+
+    const ACHIEVEMENT_DEFS = [
+      // 収穫量系
+      { id: 'first_grain', name: '一粒の始まり', desc: '記念すべき最初の1粒を拾い上げた', icon: '🌱', check: (s) => s.allTimeRice >= 1 },
+      { id: 'ten_grains', name: '十粒の忍耐', desc: '累計10粒の米を集めた', icon: '🥢', check: (s) => s.allTimeRice >= 10 },
+      { id: 'hundred_grains', name: '百粒の努力', desc: '累計100粒の米を集めた', icon: '🍵', check: (s) => s.allTimeRice >= 100 },
+      { id: 'onigiri_one', name: 'おむすび一個分', desc: '累計1,000粒の米を集めた', icon: '🍙', check: (s) => s.allTimeRice >= 1000 },
+      { id: 'one_go', name: '一合の喜び', desc: '累計6,500粒（約1合）の米を集めた', icon: '🍚', check: (s) => s.allTimeRice >= 6500 },
+      { id: 'ichiryu_manbai', name: '文字通りの一粒万倍', desc: '累計10,000粒の米を集めた', icon: '✨', check: (s) => s.allTimeRice >= 10000 },
+      { id: 'one_sho', name: '一升の豊穣', desc: '累計65,000粒（約1升）の米を集めた', icon: '🍶', check: (s) => s.allTimeRice >= 65000 },
+      { id: 'one_to', name: '一斗の蔵出し', desc: '累計650,000粒（約1斗）の米を集めた', icon: '🏯', check: (s) => s.allTimeRice >= 650000 },
+      { id: 'one_koku', name: '一石の大名気分', desc: '累計6,500,000粒（約1石）の米を集めた', icon: '👑', check: (s) => s.allTimeRice >= 6500000 },
+      { id: 'million_rice', name: '千万粒の米蔵', desc: '累計1,000万粒の米を集めた', icon: '💰', check: (s) => s.allTimeRice >= 10000000 },
+      { id: 'hundred_million', name: '億万長者の米御殿', desc: '累計1億粒の米を集めた', icon: '🌌', check: (s) => s.allTimeRice >= 100000000 },
+
+      // 手拾い・黄金米系
+      { id: 'manual_25', name: '地道な手仕事', desc: '自分のカーソルで25回米粒を拾った', icon: '👆', check: (s) => s.manualPicks >= 25 },
+      { id: 'manual_150', name: '職人の指さばき', desc: '自分のカーソルで150回米粒を拾った', icon: '🖐️', check: (s) => s.manualPicks >= 150 },
+      { id: 'manual_500', name: '無心の一粒拾い', desc: '自分のカーソルで500回米粒を拾った', icon: '🧘', check: (s) => s.manualPicks >= 500 },
+      { id: 'golden_1', name: '黄金色の輝き', desc: '初めて黄金米を拾い上げた', icon: '🌟', check: (s) => s.goldenPicks >= 1 },
+      { id: 'golden_15', name: '黄金米ハンター', desc: '黄金米を15粒拾い上げた', icon: '💫', check: (s) => s.goldenPicks >= 15 },
+
+      // 強化・仲間系
+      { id: 'speed_10', name: '熟練の箸さばき', desc: '指先の器用さをLv.10まで強化した', icon: '⚡', check: (s) => (s.upgrades.speed || 0) >= 10 },
+      { id: 'speed_30', name: '光速の領域', desc: '指先の器用さを最大レベル（Lv.30）にした', icon: '🔥', check: (s) => (s.upgrades.speed || 0) >= 30 },
+      { id: 'radius_10', name: '畳一面の掌握', desc: '拾い範囲拡大をLv.10まで強化した', icon: '⭕', check: (s) => (s.upgrades.radius || 0) >= 10 },
+      { id: 'first_helper', name: '初めての助っ人', desc: '自動回収の仲間を初めて雇った', icon: '🤝', check: (s) => getTotalHelpersCount(s) >= 1 },
+      { id: 'sparrow_friend', name: '雀のお宿', desc: '恩返しスズメを5羽以上招いた', icon: '🐦', check: (s) => (s.helpers.sparrow || 0) >= 5 },
+      { id: 'kobito_village', name: '畳の下の住人', desc: 'おむすび小人を仲間に迎えた', icon: '🍙', check: (s) => (s.helpers.kobito || 0) >= 1 },
+      { id: 'helpers_25', name: 'にぎやかな米工房', desc: '仲間の合計数が25を超えた', icon: '🏠', check: (s) => getTotalHelpersCount(s) >= 25 },
+      { id: 'helpers_100', name: '百花繚乱の収穫祭', desc: '仲間の合計数が100を超えた', icon: '🎊', check: (s) => getTotalHelpersCount(s) >= 100 },
+
+      // プレステージ（種籾継承）系
+      { id: 'first_prestige', name: '新米シーズン到来', desc: '初めて「黄金の種籾」を継承した', icon: '🌾', check: (s) => s.prestigeCount >= 1 },
+      { id: 'prestige_5', name: '受け継がれる稲穂', desc: '種籾継承を5回達成した', icon: '🎍', check: (s) => s.prestigeCount >= 5 },
+      { id: 'seeds_25', name: '黄金種籾の守り人', desc: '黄金の種籾を累計25粒以上獲得した', icon: '🏵️', check: (s) => (s.totalSeedsEarned || 0) >= 25 }
+    ];
+
+    // =========================================================================
+    // 3. ゲーム状態と計算ヘルパー
+    // =========================================================================
+    const SAVE_KEY = 'ichiryu_manbai_save_v3';
+    const PRESTIGE_THRESHOLD = 6500; // 1合（6,500粒）から継承可能
+
+    function createDefaultState() {
+      return {
+        rice: 0,
+        totalRice: 0,      // 今周回の累計収穫量
+        allTimeRice: 0,    // 全周回を通じた通算収穫量
+        manualPicks: 0,
+        goldenPicks: 0,
+        upgrades: {
+          speed: 0,
+          radius: 0,
+          power: 0,
+          golden: 0,
+          tap: 0,
+          spawn: 0
+        },
+        helpers: {
+          apprentice: 0,
+          sparrow: 0,
+          chopsticks: 0,
+          kobito: 0,
+          reclamation: 0,
+          cleaner: 0,
+          plant: 0,
+          galaxy: 0
+        },
+        // プレステージ関連データ
+        goldenSeeds: 0,
+        totalSeedsEarned: 0,
+        prestigeCount: 0,
+        prestigeUpgrades: {
+          seedPotency: 0,
+          ancestralSpeed: 0,
+          starterPantry: 0,
+          goldenBlessing: 0
+        },
+        unlockedAchievements: [],
+        soundEnabled: true,
+        soundVolume: 0.5,
+        bgmEnabled: true,
+        bgmVolume: 0.35,
+        lastSaveTime: Date.now()
+      };
+    }
+
+    let state = createDefaultState();
+    let currentTab = 'upgrades';
+
+    function getTotalHelpersCount(s = state) {
+      return Object.values(s.helpers || {}).reduce((acc, v) => acc + (v || 0), 0);
+    }
+
+    // 最初は10.0秒、レベル上昇でゆるやかに短縮（最短0.15秒）
+    function getPickDuration(speedLv = state.upgrades.speed) {
+      return Math.max(0.15, 10.0 * Math.pow(0.865, speedLv));
+    }
+
+    // 初期カーソル半径は11px、強化で+5pxずつ拡大
+    function getPickRadius(radiusLv = state.upgrades.radius) {
+      return 11 + radiusLv * 5;
+    }
+
+    function getPickPowerMultiplier(powerLv = state.upgrades.power) {
+      return Math.pow(1.22, powerLv);
+    }
+
+    function getStarterRice(lv = state.prestigeUpgrades.starterPantry) {
+      if (lv <= 0) return 0;
+      return Math.floor(25 * Math.pow(2.4, lv - 1));
+    }
+
+    // 黄金の種籾による永続生産倍率
+    function getSeedMultiplier() {
+      const perSeedBonus = 0.10 + (state.prestigeUpgrades.seedPotency || 0) * 0.05;
+      return 1 + (state.goldenSeeds || 0) * perSeedBonus;
+    }
+
+    function getPickGain() {
+      return Math.max(1, Math.round(getPickPowerMultiplier() * getSeedMultiplier()));
+    }
+
+    function getUpgradeCost(def, lv) {
+      return Math.floor(def.baseCost * Math.pow(def.costMult, lv));
+    }
+
+    function getHelperCost(def, count) {
+      return Math.floor(def.baseCost * Math.pow(def.costMult, count));
+    }
+
+    function getPrestigeUpgradeCost(def, lv) {
+      return Math.floor(def.baseCost * Math.pow(def.costMult, lv));
+    }
+
+    function getTotalRps() {
+      let rps = 0;
+      for (const h of HELPER_DEFS) {
+        const count = state.helpers[h.id] || 0;
+        rps += count * h.baseRps;
+      }
+      const powerSynergy = 1 + (state.upgrades.power || 0) * 0.08;
+      return rps * powerSynergy * getSeedMultiplier();
+    }
+
+    // 今周回の累計収穫量から獲得できる黄金の種籾数を計算
+    function calculatePendingSeeds(totalRiceThisRun = state.totalRice) {
+      if (totalRiceThisRun < PRESTIGE_THRESHOLD) return 0;
+      return Math.max(1, Math.floor(Math.pow(totalRiceThisRun / PRESTIGE_THRESHOLD, 0.55)));
+    }
+
+    function formatNumber(num) {
+      if (num < 10000) {
+        return Math.floor(num).toLocaleString('ja-JP');
+      }
+      const units = [
+        { val: 1e16, name: '京' },
+        { val: 1e12, name: '兆' },
+        { val: 1e8, name: '億' },
+        { val: 1e4, name: '万' }
+      ];
+      for (const u of units) {
+        if (num >= u.val) {
+          return (num / u.val).toFixed(2) + u.name;
+        }
+      }
+      return Math.floor(num).toLocaleString('ja-JP');
+    }
+
+    function formatRiceUnit(grains) {
+      if (grains < 6500) {
+        return `${(grains / 6500).toFixed(3)} 合`;
+      } else if (grains < 65000) {
+        return `${(grains / 6500).toFixed(2)} 合`;
+      } else if (grains < 650000) {
+        return `${(grains / 65000).toFixed(2)} 升`;
+      } else if (grains < 2600000) {
+        return `${(grains / 650000).toFixed(2)} 斗`;
+      } else {
+        return `${(grains / 2600000).toFixed(2)} 俵`;
+      }
+    }
+
+    // =========================================================================
+    // 4. Canvas フィールド（畳・お盆・茶碗・米粒のアニメーション）
+    // =========================================================================
+    const canvas = document.getElementById('game-canvas');
+    const ctx = canvas.getContext('2d');
+    const canvasWrapper = document.getElementById('canvas-wrapper');
+
+    let canvasWidth = 600;
+    let canvasHeight = 400;
+    let grains = [];
+    let floatingTexts = [];
+    let spawnTimer = 0;
+
+    const pointer = {
+      x: -999,
+      y: -999,
+      active: false,
+      isDown: false
+    };
+
+    function resizeCanvas() {
+      const rect = canvasWrapper.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvasWidth = rect.width;
+      canvasHeight = rect.height;
+      canvas.width = Math.floor(canvasWidth * dpr);
+      canvas.height = Math.floor(canvasHeight * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      for (const g of grains) {
+        g.x = Math.max(24, Math.min(canvasWidth - 24, g.x));
+        g.y = Math.max(44, Math.min(canvasHeight - 24, g.y));
+      }
+    }
+
+    const resizeObserver = new ResizeObserver(() => {
+      resizeCanvas();
+    });
+    resizeObserver.observe(canvasWrapper);
+
+    function spawnGrain(isInitial = false) {
+      const maxGrains = 14 + (state.upgrades.spawn || 0) * 4;
+      if (grains.length >= maxGrains) return;
+
+      const marginX = 34;
+      const marginTop = 52;
+      const marginBottom = 34;
+      const w = Math.max(80, canvasWidth - marginX * 2);
+      const h = Math.max(80, canvasHeight - marginTop - marginBottom);
+
+      const goldenChance = Math.min(0.28, 0.02 + (state.upgrades.golden || 0) * 0.015 + (state.prestigeUpgrades.goldenBlessing || 0) * 0.015);
+      const isGolden = !isInitial && Math.random() < goldenChance;
+
+      grains.push({
+        x: marginX + Math.random() * w,
+        y: marginTop + Math.random() * h,
+        angle: Math.random() * Math.PI * 2,
+        progress: 0,
+        isGolden,
+        scale: isInitial ? 1 : 0.1,
+        pulse: Math.random() * Math.PI * 2
+      });
+    }
+
+    function addFloatingText(x, y, text, color = '#3a2618', size = 15) {
+      floatingTexts.push({
+        x,
+        y,
+        text,
+        color,
+        size,
+        alpha: 1,
+        vy: -36
+      });
+    }
+
+    function collectGrain(index) {
+      const g = grains[index];
+      if (!g) return;
+
+      const baseGain = getPickGain();
+      const goldenUpgradeMult = 15 + (state.upgrades.golden || 0) * 8;
+      const prestigeGoldenMult = 1 + (state.prestigeUpgrades.goldenBlessing || 0) * 0.5;
+      const gain = g.isGolden
+        ? Math.max(10, Math.round(baseGain * goldenUpgradeMult * prestigeGoldenMult))
+        : baseGain;
+
+      state.rice += gain;
+      state.totalRice += gain;
+      state.allTimeRice += gain;
+      state.manualPicks += 1;
+      if (g.isGolden) state.goldenPicks += 1;
+
+      sound.playPick(g.isGolden);
+
+      const label = g.isGolden ? `✨+${formatNumber(gain)}粒!` : `+${formatNumber(gain)}`;
+      const color = g.isGolden ? '#d97706' : '#2d5a27';
+      addFloatingText(g.x, g.y - 8, label, color, g.isGolden ? 18 : 14);
+
+      grains.splice(index, 1);
+      spawnGrain(false);
+      checkAchievements();
+      updatePrestigeBadge();
+    }
+
+    function updatePointerPosition(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      pointer.x = clientX - rect.left;
+      pointer.y = clientY - rect.top;
+      pointer.active = true;
+    }
+
+    canvas.addEventListener('pointermove', (e) => {
+      updatePointerPosition(e.clientX, e.clientY);
+    });
+
+    canvas.addEventListener('pointerdown', (e) => {
+      sound.init();
+      updatePointerPosition(e.clientX, e.clientY);
+      pointer.isDown = true;
+
+      const radius = getPickRadius() + 8;
+      const tapBonus = 0.10 + (state.upgrades.tap || 0) * 0.05;
+      let hitAny = false;
+
+      for (let i = grains.length - 1; i >= 0; i--) {
+        const g = grains[i];
+        const dist = Math.hypot(g.x - pointer.x, g.y - pointer.y);
+        if (dist <= radius) {
+          g.progress += tapBonus;
+          hitAny = true;
+          if (g.progress >= 1) {
+            collectGrain(i);
+          }
+        }
+      }
+
+      if (hitAny) {
+        sound.playTap();
+      }
+    });
+
+    window.addEventListener('pointerup', () => {
+      pointer.isDown = false;
+    });
+
+    canvas.addEventListener('pointerleave', () => {
+      pointer.active = false;
+    });
+
+    function drawTatamiBackground() {
+      const grad = ctx.createLinearGradient(0, 0, 0, canvasHeight);
+      grad.addColorStop(0, '#a6bc86');
+      grad.addColorStop(0.5, '#97ae76');
+      grad.addColorStop(1, '#889f68');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+
+      // 畳の織り目テクスチャ
+      ctx.strokeStyle = 'rgba(65, 85, 45, 0.14)';
+      ctx.lineWidth = 1;
+      for (let y = 0; y < canvasHeight; y += 6) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(canvasWidth, y);
+        ctx.stroke();
+      }
+
+      // 畳の縁（上下の濃緑ライン）
+      ctx.fillStyle = '#2d3b2c';
+      ctx.fillRect(0, 0, canvasWidth, 10);
+      ctx.fillRect(0, canvasHeight - 10, canvasWidth, 10);
+
+      // 縁の金糸模様
+      ctx.strokeStyle = 'rgba(230, 180, 34, 0.35)';
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.moveTo(0, 5);
+      ctx.lineTo(canvasWidth, 5);
+      ctx.moveTo(0, canvasHeight - 5);
+      ctx.lineTo(canvasWidth, canvasHeight - 5);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    function drawRiceBowl() {
+      // 右下に累計収穫量に応じてご飯が盛られるお茶碗を描画
+      const bx = canvasWidth - 54;
+      const by = canvasHeight - 36;
+
+      ctx.save();
+      ctx.translate(bx, by);
+
+      // 影
+      ctx.fillStyle = 'rgba(35, 45, 25, 0.25)';
+      ctx.beginPath();
+      ctx.ellipse(0, 16, 30, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // ご飯の盛り具合（累計収穫量で高くなる）
+      const moundRatio = Math.min(1, Math.log10(state.allTimeRice + 1) / 6.5);
+      if (state.allTimeRice >= 1) {
+        const moundHeight = 6 + moundRatio * 18;
+        ctx.fillStyle = state.goldenSeeds > 0 ? '#fffbeb' : '#ffffff';
+        ctx.beginPath();
+        ctx.arc(0, -2, 24, Math.PI, 0, false);
+        ctx.quadraticCurveTo(0, -2 - moundHeight * 1.4, -24, -2);
+        ctx.fill();
+
+        if (state.goldenSeeds > 0) {
+          ctx.strokeStyle = 'rgba(245, 158, 11, 0.55)';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+      }
+
+      // 茶碗本体
+      const bowlGrad = ctx.createLinearGradient(-26, -4, 26, 16);
+      bowlGrad.addColorStop(0, '#fcfaf5');
+      bowlGrad.addColorStop(1, '#d8ccb8');
+      ctx.fillStyle = bowlGrad;
+      ctx.beginPath();
+      ctx.moveTo(-27, -3);
+      ctx.quadraticCurveTo(-24, 15, 0, 16);
+      ctx.quadraticCurveTo(24, 15, 27, -3);
+      ctx.closePath();
+      ctx.fill();
+
+      // 藍色の和柄ライン
+      ctx.strokeStyle = '#2c4c6e';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-25, 3);
+      ctx.quadraticCurveTo(0, 7, 25, 3);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function drawGrainsAndCursor() {
+      let hasGolden = false;
+
+      for (const g of grains) {
+        if (g.isGolden) hasGolden = true;
+
+        ctx.save();
+        ctx.translate(g.x, g.y);
+        ctx.scale(g.scale, g.scale);
+
+        // 黄金米のオーラ
+        if (g.isGolden) {
+          const glow = 12 + Math.sin(g.pulse) * 3;
+          const radGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, glow);
+          radGrad.addColorStop(0, 'rgba(251, 191, 36, 0.85)');
+          radGrad.addColorStop(1, 'rgba(251, 191, 36, 0)');
+          ctx.fillStyle = radGrad;
+          ctx.beginPath();
+          ctx.arc(0, 0, glow, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 米粒の影
+        ctx.save();
+        ctx.rotate(g.angle);
+        ctx.fillStyle = 'rgba(40, 50, 25, 0.28)';
+        ctx.beginPath();
+        ctx.ellipse(1.5, 2, 5.5, 3.1, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 米粒本体
+        ctx.fillStyle = g.isGolden ? '#fbbf24' : '#fffdf7';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 5.5, 3.1, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // ハイライト
+        ctx.fillStyle = g.isGolden ? '#fef3c7' : '#ffffff';
+        ctx.beginPath();
+        ctx.ellipse(-1.2, -0.9, 2.4, 1.0, -0.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // 拾い中プログレスリング
+        if (g.progress > 0.005) {
+          ctx.strokeStyle = 'rgba(45, 59, 44, 0.25)';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(0, 0, 12, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.strokeStyle = g.isGolden ? '#d97706' : '#b83b2b';
+          ctx.lineWidth = 3;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.arc(0, 0, 12, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, g.progress));
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
+
+      // 黄金米バナー表示制御
+      /* const goldenBanner = document.getElementById('golden-banner');
+      if (hasGolden) {
+        goldenBanner.classList.remove('hidden');
+      } else {
+        goldenBanner.classList.add('hidden');
+      } */
+
+      // カーソル範囲リング描画
+      if (pointer.active) {
+        const radius = getPickRadius();
+        ctx.save();
+        ctx.strokeStyle = pointer.isDown ? 'rgba(184, 59, 43, 0.85)' : 'rgba(255, 253, 247, 0.75)';
+        ctx.fillStyle = 'rgba(255, 253, 247, 0.12)';
+        ctx.lineWidth = 1.75;
+        ctx.beginPath();
+        ctx.arc(pointer.x, pointer.y, radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // フローティングテキスト
+      for (const ft of floatingTexts) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, ft.alpha);
+        ctx.font = `900 ${ft.size}px "Zen Maru Gothic", sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+        ctx.lineWidth = 3;
+        ctx.strokeText(ft.text, ft.x, ft.y);
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, ft.x, ft.y);
+        ctx.restore();
+      }
+    }
+
+    // =========================================================================
+    // 5. UI描画（強化・仲間・種籾継承・実績）
+    // =========================================================================
+    function showToast(msg, icon = '🌾') {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      el.className = 'toast-anim bg-[#2d3b2c] text-[#fcfaf5] border border-[#e6b422] px-4 py-2 rounded-full shadow-xl text-xs sm:text-sm font-bold flex items-center gap-2 whitespace-nowrap';
+      el.innerHTML = `<span>${icon}</span><span>${msg}</span>`;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.remove();
+      }, 2700);
+    }
+
+    function updatePrestigeBadge() {
+      const pending = calculatePendingSeeds();
+      const dot = document.getElementById('prestige-dot');
+      if (pending > 0) {
+        dot.classList.remove('hidden');
+      } else {
+        dot.classList.add('hidden');
+      }
+    }
+
+    function updateHeaderStats() {
+      document.getElementById('rice-count').textContent = formatNumber(state.rice);
+      document.getElementById('unit-conversion').textContent = `換算: ${formatRiceUnit(state.rice)}`;
+      document.getElementById('rps-display').textContent = `自動: ${formatNumber(getTotalRps())} 粒/秒`;
+
+      const seasonBadge = document.getElementById('season-badge');
+      seasonBadge.textContent = `第${(state.prestigeCount || 0) + 1}期・新米`;
+
+      const seedBonusEl = document.getElementById('seed-bonus-display');
+      if ((state.goldenSeeds || 0) > 0) {
+        seedBonusEl.classList.remove('hidden');
+        seedBonusEl.textContent = `🌱 種籾倍率: ×${getSeedMultiplier().toFixed(2)}`;
+      } else {
+        seedBonusEl.classList.add('hidden');
+      }
+
+      document.getElementById('stat-pick-time').textContent = `${getPickDuration().toFixed(2)}秒`;
+      document.getElementById('stat-pick-power').textContent = `${formatNumber(getPickGain())} 粒`;
+      document.getElementById('stat-pick-radius').textContent = `${getPickRadius()}px`;
+
+      // 1粒でも拾ったらチュートリアル文言を控えめに隠す
+      const hint = document.getElementById('tutorial-hint');
+      if (state.allTimeRice >= 3 && hint) {
+        hint.classList.add('opacity-0', 'transition-opacity', 'duration-700');
+      }
+    }
+
+    function renderShopList() {
+      const container = document.getElementById('shop-list');
+      container.innerHTML = '';
+
+      if (currentTab === 'upgrades') {
+        for (const def of UPGRADE_DEFS) {
+          const lv = state.upgrades[def.id] || 0;
+          const isMax = lv >= def.maxLevel;
+          const cost = getUpgradeCost(def, lv);
+          const canAfford = !isMax && state.rice >= cost;
+
+          const card = document.createElement('div');
+          card.dataset.cardUpgrade = def.id;
+          card.className = `rounded-xl border p-3 transition flex items-center justify-between gap-2.5 ${
+            canAfford
+              ? 'bg-white border-[#c8b28e] shadow-xs'
+              : 'bg-[#f5efe2]/80 border-[#dfd3bc] opacity-85'
+          }`;
+
+          card.innerHTML = `
+            <div class="flex items-start gap-2.5 min-w-0">
+              <div class="w-10 h-10 rounded-xl bg-[#efe5d1] border border-[#d6c5a7] flex items-center justify-center text-xl shrink-0">
+                ${def.icon}
+              </div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="font-bold text-xs sm:text-sm text-[#3a2618]">${def.name}</span>
+                  <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-[#e8dec8] text-[#5c4328] tabular-nums">Lv.${lv}${isMax ? ' (MAX)' : ''}</span>
+                </div>
+                <p class="text-[11px] text-[#6b4c35] mt-0.5 leading-snug">${def.desc}</p>
+                <div class="text-[11px] font-bold text-[#2d5a27] mt-1 tabular-nums">
+                  ${isMax ? '最大レベル到達' : def.effectText(lv)}
+                </div>
+              </div>
+            </div>
+            <button
+              data-buy-upgrade="${def.id}"
+              ${!canAfford ? 'disabled' : ''}
+              class="shrink-0 px-3 py-2 rounded-xl font-bold text-xs transition flex flex-col items-center justify-center min-w-[76px] tabular-nums ${
+                isMax
+                  ? 'bg-[#d6cbb5] text-[#6b5d47] cursor-default'
+                  : canAfford
+                    ? 'bg-[#2d5a27] hover:bg-[#387031] active:scale-95 text-white shadow-xs cursor-pointer'
+                    : 'bg-[#e3d8c3] text-[#8c7a62] cursor-not-allowed'
+              }"
+            >
+              <span>${isMax ? '完了' : '強化'}</span>
+              ${!isMax ? `<span class="text-[10px] mt-0.5">${formatNumber(cost)}粒</span>` : ''}
+            </button>
+          `;
+          container.appendChild(card);
+        }
+      } else if (currentTab === 'helpers') {
+        for (const def of HELPER_DEFS) {
+          const count = state.helpers[def.id] || 0;
+          const cost = getHelperCost(def, count);
+          const canAfford = state.rice >= cost;
+          const powerSynergy = 1 + (state.upgrades.power || 0) * 0.08;
+          const unitRps = def.baseRps * powerSynergy * getSeedMultiplier();
+
+          const card = document.createElement('div');
+          card.dataset.cardHelper = def.id;
+          card.className = `rounded-xl border p-3 transition flex items-center justify-between gap-2.5 ${
+            canAfford
+              ? 'bg-white border-[#c8b28e] shadow-xs'
+              : 'bg-[#f5efe2]/80 border-[#dfd3bc] opacity-85'
+          }`;
+
+          card.innerHTML = `
+            <div class="flex items-start gap-2.5 min-w-0">
+              <div class="w-10 h-10 rounded-xl bg-[#efe5d1] border border-[#d6c5a7] flex items-center justify-center text-xl shrink-0">
+                ${def.icon}
+              </div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="font-bold text-xs sm:text-sm text-[#3a2618]">${def.name}</span>
+                  <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-[#2d3b2c] text-[#f4efe6] tabular-nums">${count} 体</span>
+                </div>
+                <p class="text-[11px] text-[#6b4c35] mt-0.5 leading-snug">${def.desc}</p>
+                <div class="text-[11px] font-bold text-[#b83b2b] mt-1 tabular-nums">
+                  1体: +${unitRps < 1 ? unitRps.toFixed(2) : formatNumber(unitRps)} 粒/秒
+                  ${count > 0 ? `（計 +${formatNumber(unitRps * count)} 粒/秒）` : ''}
+                </div>
+              </div>
+            </div>
+            <button
+              data-buy-helper="${def.id}"
+              ${!canAfford ? 'disabled' : ''}
+              class="shrink-0 px-3 py-2 rounded-xl font-bold text-xs transition flex flex-col items-center justify-center min-w-[76px] tabular-nums ${
+                canAfford
+                  ? 'bg-[#b83b2b] hover:bg-[#9c2f21] active:scale-95 text-white shadow-xs cursor-pointer'
+                  : 'bg-[#e3d8c3] text-[#8c7a62] cursor-not-allowed'
+              }"
+            >
+              <span>招く</span>
+              <span class="text-[10px] mt-0.5">${formatNumber(cost)}粒</span>
+            </button>
+          `;
+          container.appendChild(card);
+        }
+      } else if (currentTab === 'prestige') {
+        const pendingSeeds = calculatePendingSeeds();
+        const canPrestige = pendingSeeds > 0;
+        const perSeedBonusPct = 10 + (state.prestigeUpgrades.seedPotency || 0) * 5;
+
+        // 種籾継承ステータスカード
+        const summaryCard = document.createElement('div');
+        summaryCard.className = 'rounded-xl border-2 border-[#f59e0b] bg-gradient-to-b from-[#fffbeb] to-[#fef3c7] p-3.5 space-y-2.5';
+        summaryCard.innerHTML = `
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <span class="text-2xl">🌱</span>
+              <div>
+                <div class="font-mincho font-extrabold text-sm text-[#78350f]">黄金の種籾（永続ボーナス）</div>
+                <div class="text-[11px] text-[#92400e]">1粒ごとに全生産量 +${perSeedBonusPct}%</div>
+              </div>
+            </div>
+            <div class="text-right tabular-nums">
+              <div class="font-extrabold text-base text-[#b45309]">${formatNumber(state.goldenSeeds || 0)} 粒</div>
+              <div class="text-[10px] font-bold text-[#2d5a27]">現在倍率: ×${getSeedMultiplier().toFixed(2)}</div>
+            </div>
+          </div>
+
+          <div class="bg-white/80 rounded-lg p-2.5 border border-[#fcd34d] text-xs space-y-1 tabular-nums">
+            <div class="flex justify-between">
+              <span class="text-[#78350f]">今期の累計収穫量:</span>
+              <span class="font-bold text-[#3a2618]">${formatNumber(state.totalRice)} 粒</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-[#78350f]">継承で得られる種籾:</span>
+              <span class="font-extrabold ${canPrestige ? 'text-[#d97706]' : 'text-[#8c7a62]'}">+${formatNumber(pendingSeeds)} 粒</span>
+            </div>
+          </div>
+
+          <button
+            id="btn-open-prestige"
+            ${!canPrestige ? 'disabled' : ''}
+            class="w-full py-2.5 px-3 rounded-xl font-bold text-xs transition flex items-center justify-center gap-1.5 ${
+              canPrestige
+                ? 'bg-gradient-to-r from-[#d97706] to-[#b45309] hover:from-[#b45309] hover:to-[#92400e] text-white shadow-sm active:scale-98 cursor-pointer'
+                : 'bg-[#e5dec9] text-[#8c7a62] cursor-not-allowed'
+            }"
+          >
+            <span>🌾</span>
+            <span>${canPrestige ? `種籾を継承して転生する（+${formatNumber(pendingSeeds)}粒）` : `今期累計 ${formatNumber(PRESTIGE_THRESHOLD)}粒（1合）で解放`}</span>
+          </button>
+        `;
+        container.appendChild(summaryCard);
+
+        // 種籾専用永続強化リスト
+        const subTitle = document.createElement('div');
+        subTitle.className = 'text-xs font-bold text-[#78350f] pt-1 px-1 flex items-center justify-between';
+        subTitle.innerHTML = `<span>✨ 種籾の永続強化（継承後も維持）</span><span class="tabular-nums">所持: ${formatNumber(state.goldenSeeds || 0)}粒</span>`;
+        container.appendChild(subTitle);
+
+        for (const def of PRESTIGE_UPGRADE_DEFS) {
+          const lv = state.prestigeUpgrades[def.id] || 0;
+          const isMax = lv >= def.maxLevel;
+          const cost = getPrestigeUpgradeCost(def, lv);
+          const canAfford = !isMax && (state.goldenSeeds || 0) >= cost;
+
+          const card = document.createElement('div');
+          card.dataset.cardPrestige = def.id;
+          card.className = `rounded-xl border p-3 transition flex items-center justify-between gap-2.5 ${
+            canAfford
+              ? 'bg-[#fffbeb] border-[#f59e0b] shadow-xs'
+              : 'bg-[#f5efe2]/80 border-[#dfd3bc] opacity-85'
+          }`;
+
+          card.innerHTML = `
+            <div class="flex items-start gap-2.5 min-w-0">
+              <div class="w-9 h-9 rounded-xl bg-[#fef3c7] border border-[#fcd34d] flex items-center justify-center text-lg shrink-0">
+                ${def.icon}
+              </div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                  <span class="font-bold text-xs text-[#78350f]">${def.name}</span>
+                  <span class="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-[#fde68a] text-[#92400e] tabular-nums">Lv.${lv}${isMax ? ' (MAX)' : ''}</span>
+                </div>
+                <p class="text-[11px] text-[#6b4c35] mt-0.5 leading-snug">${def.desc}</p>
+                <div class="text-[11px] font-bold text-[#b45309] mt-1 tabular-nums">
+                  ${isMax ? '最大レベル到達' : def.effectText(lv)}
+                </div>
+              </div>
+            </div>
+            <button
+              data-buy-prestige="${def.id}"
+              ${!canAfford ? 'disabled' : ''}
+              class="shrink-0 px-2.5 py-2 rounded-xl font-bold text-xs transition flex flex-col items-center justify-center min-w-[74px] tabular-nums ${
+                isMax
+                  ? 'bg-[#d6cbb5] text-[#6b5d47] cursor-default'
+                  : canAfford
+                    ? 'bg-[#d97706] hover:bg-[#b45309] active:scale-95 text-white shadow-xs cursor-pointer'
+                    : 'bg-[#e3d8c3] text-[#8c7a62] cursor-not-allowed'
+              }"
+            >
+              <span>${isMax ? '完了' : '継承強化'}</span>
+              ${!isMax ? `<span class="text-[10px] mt-0.5">🌱${formatNumber(cost)}粒</span>` : ''}
+            </button>
+          `;
+          container.appendChild(card);
+        }
+      } else if (currentTab === 'achievements') {
+        // 統計サマリー
+        const unlockedCount = state.unlockedAchievements.length;
+        const statsCard = document.createElement('div');
+        statsCard.className = 'rounded-xl border border-[#d4c4a8] bg-[#efe8d8] p-3 text-xs space-y-1.5 tabular-nums';
+        statsCard.innerHTML = `
+          <div class="flex justify-between font-bold text-[#3a2618]">
+            <span>実績達成率</span>
+            <span>${unlockedCount} / ${ACHIEVEMENT_DEFS.length} (${Math.round((unlockedCount / ACHIEVEMENT_DEFS.length) * 100)}%)</span>
+          </div>
+          <div class="w-full h-2 bg-[#d6c8b0] rounded-full overflow-hidden">
+            <div class="h-full bg-[#2d5a27] transition-all duration-300" style="width: ${(unlockedCount / ACHIEVEMENT_DEFS.length) * 100}%"></div>
+          </div>
+          <div class="grid grid-cols-2 gap-x-3 gap-y-1 pt-1 text-[11px] text-[#5c4328]">
+            <div>通算収穫米: <strong>${formatNumber(state.allTimeRice)}粒</strong></div>
+            <div>手拾い回数: <strong>${formatNumber(state.manualPicks)}回</strong></div>
+            <div>黄金米拾得: <strong>${formatNumber(state.goldenPicks)}粒</strong></div>
+            <div>種籾継承回数: <strong>${state.prestigeCount || 0}回</strong></div>
+          </div>
+        `;
+        container.appendChild(statsCard);
+
+        for (const ach of ACHIEVEMENT_DEFS) {
+          const unlocked = state.unlockedAchievements.includes(ach.id);
+          const card = document.createElement('div');
+          card.className = `rounded-xl border p-2.5 flex items-center gap-2.5 ${
+            unlocked
+              ? 'bg-white border-[#e6b422] shadow-xs'
+              : 'bg-[#efe8d8]/60 border-[#dcd0b8] opacity-65'
+          }`;
+
+          card.innerHTML = `
+            <div class="w-9 h-9 rounded-xl flex items-center justify-center text-lg shrink-0 ${
+              unlocked ? 'bg-[#fef3c7] border border-[#f59e0b]' : 'bg-[#e2d7c3] grayscale'
+            }">
+              ${unlocked ? ach.icon : '🔒'}
+            </div>
+            <div class="min-w-0 flex-1">
+              <div class="font-bold text-xs text-[#3a2618] flex items-center justify-between gap-2">
+                <span class="truncate">${ach.name}</span>
+                ${unlocked ? '<span class="text-[10px] text-[#b45309] font-extrabold shrink-0">達成済</span>' : ''}
+              </div>
+              <p class="text-[11px] text-[#6b4c35] mt-0.5">${ach.desc}</p>
+            </div>
+          `;
+          container.appendChild(card);
+        }
+      }
+    }
+
+    function checkAchievements() {
+      let newlyUnlocked = false;
+      for (const ach of ACHIEVEMENT_DEFS) {
+        if (!state.unlockedAchievements.includes(ach.id) && ach.check(state)) {
+          state.unlockedAchievements.push(ach.id);
+          newlyUnlocked = true;
+          showToast(`実績解除: ${ach.name}`, ach.icon);
+          sound.playUpgrade();
+        }
+      }
+      if (newlyUnlocked && currentTab === 'achievements') {
+        renderShopList();
+      }
+    }
+
+    // =========================================================================
+    // 6. 購入・プレステージ・タブ・音声コントロールイベント
+    // =========================================================================
+    document.getElementById('shop-list').addEventListener('click', (e) => {
+      const upBtn = e.target.closest('[data-buy-upgrade]');
+      if (upBtn) {
+        sound.init();
+        const id = upBtn.getAttribute('data-buy-upgrade');
+        const def = UPGRADE_DEFS.find((u) => u.id === id);
+        if (!def) return;
+        const lv = state.upgrades[id] || 0;
+        const cost = getUpgradeCost(def, lv);
+        if (lv < def.maxLevel && state.rice >= cost) {
+          state.rice -= cost;
+          state.upgrades[id] = lv + 1;
+          sound.playUpgrade();
+          checkAchievements();
+          updateHeaderStats();
+          renderShopList();
+        }
+        return;
+      }
+
+      const helperBtn = e.target.closest('[data-buy-helper]');
+      if (helperBtn) {
+        sound.init();
+        const id = helperBtn.getAttribute('data-buy-helper');
+        const def = HELPER_DEFS.find((h) => h.id === id);
+        if (!def) return;
+        const count = state.helpers[id] || 0;
+        const cost = getHelperCost(def, count);
+        if (state.rice >= cost) {
+          state.rice -= cost;
+          state.helpers[id] = count + 1;
+          sound.playUpgrade();
+          checkAchievements();
+          updateHeaderStats();
+          renderShopList();
+        }
+        return;
+      }
+
+      const prestigeUpBtn = e.target.closest('[data-buy-prestige]');
+      if (prestigeUpBtn) {
+        sound.init();
+        const id = prestigeUpBtn.getAttribute('data-buy-prestige');
+        const def = PRESTIGE_UPGRADE_DEFS.find((p) => p.id === id);
+        if (!def) return;
+        const lv = state.prestigeUpgrades[id] || 0;
+        const cost = getPrestigeUpgradeCost(def, lv);
+        if (lv < def.maxLevel && (state.goldenSeeds || 0) >= cost) {
+          state.goldenSeeds -= cost;
+          state.prestigeUpgrades[id] = lv + 1;
+          sound.playUpgrade();
+          updateHeaderStats();
+          renderShopList();
+        }
+        return;
+      }
+
+      const openPrestigeBtn = e.target.closest('#btn-open-prestige');
+      if (openPrestigeBtn) {
+        const pending = calculatePendingSeeds();
+        if (pending <= 0) return;
+        const perSeedBonus = 0.10 + (state.prestigeUpgrades.seedPotency || 0) * 0.05;
+        const nextTotalSeeds = (state.goldenSeeds || 0) + pending;
+        const nextMult = 1 + nextTotalSeeds * perSeedBonus;
+
+        document.getElementById('modal-gain-seeds').textContent = `+${formatNumber(pending)} 粒`;
+        document.getElementById('modal-next-bonus').textContent = `×${nextMult.toFixed(2)}`;
+        document.getElementById('prestige-modal').classList.remove('hidden');
+      }
+    });
+
+    // プレステージ確定処理
+    document.getElementById('btn-prestige-cancel').addEventListener('click', () => {
+      document.getElementById('prestige-modal').classList.add('hidden');
+    });
+
+    document.getElementById('btn-prestige-confirm').addEventListener('click', () => {
+      const pending = calculatePendingSeeds();
+      if (pending <= 0) return;
+
+      sound.init();
+      sound.playPrestige();
+
+      state.goldenSeeds = (state.goldenSeeds || 0) + pending;
+      state.totalSeedsEarned = (state.totalSeedsEarned || 0) + pending;
+      state.prestigeCount = (state.prestigeCount || 0) + 1;
+
+      // 今周回の進行をリセットし、種籾永続強化の初期ボーナスを反映
+      const starterRice = getStarterRice(state.prestigeUpgrades.starterPantry || 0);
+      const ancestralSpeedLv = state.prestigeUpgrades.ancestralSpeed || 0;
+
+      state.rice = starterRice;
+      state.totalRice = starterRice;
+      state.allTimeRice += starterRice;
+      state.upgrades = {
+        speed: ancestralSpeedLv,
+        radius: 0,
+        power: 0,
+        golden: 0,
+        tap: 0,
+        spawn: 0
+      };
+      state.helpers = {
+        apprentice: 0,
+        sparrow: 0,
+        chopsticks: 0,
+        kobito: 0,
+        reclamation: 0,
+        cleaner: 0,
+        plant: 0,
+        galaxy: 0
+      };
+
+      grains = [];
+      for (let i = 0; i < 10; i++) spawnGrain(true);
+
+      document.getElementById('prestige-modal').classList.add('hidden');
+      showToast(`種籾を${formatNumber(pending)}粒継承し、第${state.prestigeCount + 1}期が始まりました！`, '🌱');
+
+      checkAchievements();
+      updatePrestigeBadge();
+      updateHeaderStats();
+      renderShopList();
+      saveGame(false);
+    });
+
+    // タブ切り替え
+    const tabMap = {
+      'tab-upgrades': 'upgrades',
+      'tab-helpers': 'helpers',
+      'tab-prestige': 'prestige',
+      'tab-achievements': 'achievements'
+    };
+
+    Object.entries(tabMap).forEach(([btnId, tabName]) => {
+      document.getElementById(btnId).addEventListener('click', () => {
+        currentTab = tabName;
+        Object.keys(tabMap).forEach((id) => {
+          const el = document.getElementById(id);
+          if (id === btnId) {
+            el.classList.add('bg-[#fcfaf5]', 'text-[#3a2618]', 'shadow-sm');
+            el.classList.remove('text-[#6b4c35]');
+          } else {
+            el.classList.remove('bg-[#fcfaf5]', 'text-[#3a2618]', 'shadow-sm');
+            el.classList.add('text-[#6b4c35]');
+          }
+        });
+        const listEl = document.getElementById('shop-list');
+        listEl.scrollTop = 0;
+        renderShopList();
+      });
+    });
+
+    // 音声・BGM UI同期とイベント
+    function syncAudioUi() {
+      // SE（効果音）
+      const seIcon = document.getElementById('sound-icon');
+      const seSlider = document.getElementById('sound-volume-slider');
+      const seLabel = document.getElementById('sound-volume-label');
+      const sePct = Math.round(sound.volume * 100);
+      seSlider.value = sePct;
+      seLabel.textContent = `${sePct}%`;
+      if (!sound.enabled || sePct === 0) {
+        seIcon.textContent = '🔇';
+      } else if (sePct < 50) {
+        seIcon.textContent = '🔉';
+      } else {
+        seIcon.textContent = '🔊';
+      }
+
+      // BGM（背景音楽）
+      const bgmIcon = document.getElementById('bgm-icon');
+      const bgmSlider = document.getElementById('bgm-volume-slider');
+      const bgmLabel = document.getElementById('bgm-volume-label');
+      const bgmPct = Math.round(sound.bgmVolume * 100);
+      bgmSlider.value = bgmPct;
+      bgmLabel.textContent = `${bgmPct}%`;
+      if (!sound.bgmEnabled || bgmPct === 0) {
+        bgmIcon.textContent = '🔇';
+      } else {
+        bgmIcon.textContent = '🎵';
+      }
+    }
+
+    document.getElementById('btn-sound').addEventListener('click', () => {
+      sound.enabled = !sound.enabled;
+      if (sound.enabled && sound.volume === 0) {
+        sound.volume = 0.5;
+      }
+      state.soundEnabled = sound.enabled;
+      state.soundVolume = sound.volume;
+      syncAudioUi();
+      if (sound.enabled) {
+        sound.init();
+        sound.playTap();
+      }
+      saveGame(false);
+    });
+
+    document.getElementById('sound-volume-slider').addEventListener('input', (e) => {
+      const val = Number(e.target.value) / 100;
+      sound.volume = val;
+      sound.enabled = val > 0;
+      state.soundVolume = sound.volume;
+      state.soundEnabled = sound.enabled;
+      syncAudioUi();
+    });
+
+    document.getElementById('sound-volume-slider').addEventListener('change', () => {
+      if (sound.enabled) {
+        sound.init();
+        sound.playTap();
+      }
+      saveGame(false);
+    });
+
+    document.getElementById('btn-bgm').addEventListener('click', () => {
+      sound.bgmEnabled = !sound.bgmEnabled;
+      if (sound.bgmEnabled && sound.bgmVolume === 0) {
+        sound.bgmVolume = 0.35;
+      }
+      state.bgmEnabled = sound.bgmEnabled;
+      state.bgmVolume = sound.bgmVolume;
+      sound.init();
+      sound.updateBgmGain();
+      syncAudioUi();
+      saveGame(false);
+    });
+
+    document.getElementById('bgm-volume-slider').addEventListener('input', (e) => {
+      const val = Number(e.target.value) / 100;
+      sound.bgmVolume = val;
+      sound.bgmEnabled = val > 0;
+      state.bgmVolume = sound.bgmVolume;
+      state.bgmEnabled = sound.bgmEnabled;
+      sound.init();
+      sound.updateBgmGain();
+      syncAudioUi();
+    });
+
+    document.getElementById('bgm-volume-slider').addEventListener('change', () => {
+      saveGame(false);
+    });
+
+    // =========================================================================
+    // 7. セーブ・ロード・リセット・放置収益計算
+    // =========================================================================
+    function saveGame(showMsg = true) {
+      try {
+        state.lastSaveTime = Date.now();
+        localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+        if (showMsg) showToast('お座敷の状態を保存しました', '💾');
+      } catch (err) {
+        console.error('Save failed:', err);
+      }
+    }
+
+    function loadGame() {
+      try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        const def = createDefaultState();
+
+        state = {
+          ...def,
+          ...parsed,
+          upgrades: { ...def.upgrades, ...(parsed.upgrades || {}) },
+          helpers: { ...def.helpers, ...(parsed.helpers || {}) },
+          prestigeUpgrades: { ...def.prestigeUpgrades, ...(parsed.prestigeUpgrades || {}) },
+          unlockedAchievements: Array.isArray(parsed.unlockedAchievements) ? parsed.unlockedAchievements : []
+        };
+
+        sound.enabled = state.soundEnabled !== false;
+        sound.volume = typeof state.soundVolume === 'number' ? state.soundVolume : 0.5;
+        sound.bgmEnabled = state.bgmEnabled !== false;
+        sound.bgmVolume = typeof state.bgmVolume === 'number' ? state.bgmVolume : 0.35;
+
+        // オフライン放置生産（最大8時間分）
+        const now = Date.now();
+        const elapsedSec = Math.min(8 * 3600, Math.max(0, (now - (state.lastSaveTime || now)) / 1000));
+        const rps = getTotalRps();
+        if (elapsedSec > 5 && rps > 0) {
+          const offlineGain = Math.floor(rps * elapsedSec);
+          if (offlineGain > 0) {
+            state.rice += offlineGain;
+            state.totalRice += offlineGain;
+            state.allTimeRice += offlineGain;
+            setTimeout(() => {
+              showToast(`留守の間に仲間が ${formatNumber(offlineGain)}粒 集めました！`, '🕊️');
+            }, 500);
+          }
+        }
+      } catch (err) {
+        console.error('Load failed:', err);
+      }
+    }
+
+    document.getElementById('btn-save').addEventListener('click', () => saveGame(true));
+
+    document.getElementById('btn-reset-ask').addEventListener('click', () => {
+      document.getElementById('reset-modal').classList.remove('hidden');
+    });
+
+    document.getElementById('btn-reset-cancel').addEventListener('click', () => {
+      document.getElementById('reset-modal').classList.add('hidden');
+    });
+
+    document.getElementById('btn-reset-confirm').addEventListener('click', () => {
+      localStorage.removeItem(SAVE_KEY);
+      const keepSeEnabled = sound.enabled;
+      const keepSeVol = sound.volume;
+      const keepBgmEnabled = sound.bgmEnabled;
+      const keepBgmVol = sound.bgmVolume;
+
+      state = createDefaultState();
+      state.soundEnabled = keepSeEnabled;
+      state.soundVolume = keepSeVol;
+      state.bgmEnabled = keepBgmEnabled;
+      state.bgmVolume = keepBgmVol;
+
+      grains = [];
+      for (let i = 0; i < 10; i++) spawnGrain(true);
+
+      document.getElementById('reset-modal').classList.add('hidden');
+      updatePrestigeBadge();
+      updateHeaderStats();
+      renderShopList();
+      showToast('データを初期化しました', '🗑️');
+    });
+
+    // =========================================================================
+    // 8. メインゲームループ
+    // =========================================================================
+    let lastFrameTime = performance.now();
+    let uiSyncAccumulator = 0;
+
+    function gameLoop(now) {
+      const dt = Math.min(0.25, (now - lastFrameTime) / 1000);
+      lastFrameTime = now;
+
+      // 1. 自動生産（仲間・施設）
+      const rps = getTotalRps();
+      if (rps > 0) {
+        const autoGain = rps * dt;
+        state.rice += autoGain;
+        state.totalRice += autoGain;
+        state.allTimeRice += autoGain;
+      }
+
+      // 2. 米粒の自然補充
+      const spawnInterval = Math.max(0.25, 1.5 - (state.upgrades.spawn || 0) * 0.08);
+      spawnTimer += dt;
+      if (spawnTimer >= spawnInterval) {
+        spawnTimer = 0;
+        spawnGrain(false);
+      }
+
+      // 3. 米粒のアニメーション更新＆カーソル拾得判定
+      const radius = getPickRadius();
+      const pickDuration = getPickDuration();
+
+      for (let i = grains.length - 1; i >= 0; i--) {
+        const g = grains[i];
+        g.scale = Math.min(1, g.scale + dt * 5);
+        g.pulse += dt * 4;
+
+        if (pointer.active) {
+          const dist = Math.hypot(g.x - pointer.x, g.y - pointer.y);
+          if (dist <= radius) {
+            g.progress += dt / pickDuration;
+            if (g.progress >= 1) {
+              collectGrain(i);
+              continue;
+            }
+          } else if (g.progress > 0) {
+            g.progress = Math.max(0, g.progress - dt * 0.35);
+          }
+        } else if (g.progress > 0) {
+          g.progress = Math.max(0, g.progress - dt * 0.35);
+        }
+      }
+
+      // 4. フローティングテキスト更新
+      for (let i = floatingTexts.length - 1; i >= 0; i--) {
+        const ft = floatingTexts[i];
+        ft.y += ft.vy * dt;
+        ft.alpha -= dt * 1.15;
+        if (ft.alpha <= 0) {
+          floatingTexts.splice(i, 1);
+        }
+      }
+
+      // 5. Canvas描画
+      drawTatamiBackground();
+      //drawRiceBowl();
+      drawGrainsAndCursor();
+
+      // 6. UI定期同期（毎フレームDOMを書き換えず約0.1秒ごとに軽量更新）
+      uiSyncAccumulator += dt;
+      if (uiSyncAccumulator >= 0.1) {
+        uiSyncAccumulator = 0;
+        updateHeaderStats();
+        updatePrestigeBadge();
+        checkAchievements();
+
+        // ボタンおよびカード背景の購入可否クラスを軽量更新（スクロール位置を崩さない）
+        if (currentTab === 'upgrades') {
+          for (const def of UPGRADE_DEFS) {
+            const btn = document.querySelector(`[data-buy-upgrade="${def.id}"]`);
+            const card = document.querySelector(`[data-card-upgrade="${def.id}"]`);
+            if (!btn) continue;
+            const lv = state.upgrades[def.id] || 0;
+            const isMax = lv >= def.maxLevel;
+            const canAfford = !isMax && state.rice >= getUpgradeCost(def, lv);
+
+            if (card) {
+              card.className = `rounded-xl border p-3 transition flex items-center justify-between gap-2.5 ${
+                canAfford
+                  ? 'bg-white border-[#c8b28e] shadow-xs'
+                  : 'bg-[#f5efe2]/80 border-[#dfd3bc] opacity-85'
+              }`;
+            }
+
+            if (isMax) continue;
+            btn.disabled = !canAfford;
+            btn.className = `shrink-0 px-3 py-2 rounded-xl font-bold text-xs transition flex flex-col items-center justify-center min-w-[76px] tabular-nums ${
+              canAfford
+                ? 'bg-[#2d5a27] hover:bg-[#387031] active:scale-95 text-white shadow-xs cursor-pointer'
+                : 'bg-[#e3d8c3] text-[#8c7a62] cursor-not-allowed'
+            }`;
+          }
+        } else if (currentTab === 'helpers') {
+          for (const def of HELPER_DEFS) {
+            const btn = document.querySelector(`[data-buy-helper="${def.id}"]`);
+            const card = document.querySelector(`[data-card-helper="${def.id}"]`);
+            if (!btn) continue;
+            const count = state.helpers[def.id] || 0;
+            const canAfford = state.rice >= getHelperCost(def, count);
+
+            if (card) {
+              card.className = `rounded-xl border p-3 transition flex items-center justify-between gap-2.5 ${
+                canAfford
+                  ? 'bg-white border-[#c8b28e] shadow-xs'
+                  : 'bg-[#f5efe2]/80 border-[#dfd3bc] opacity-85'
+              }`;
+            }
+
+            btn.disabled = !canAfford;
+            btn.className = `shrink-0 px-3 py-2 rounded-xl font-bold text-xs transition flex flex-col items-center justify-center min-w-[76px] tabular-nums ${
+              canAfford
+                ? 'bg-[#b83b2b] hover:bg-[#9c2f21] active:scale-95 text-white shadow-xs cursor-pointer'
+                : 'bg-[#e3d8c3] text-[#8c7a62] cursor-not-allowed'
+            }`;
+          }
+        } else if (currentTab === 'prestige') {
+          for (const def of PRESTIGE_UPGRADE_DEFS) {
+            const btn = document.querySelector(`[data-buy-prestige="${def.id}"]`);
+            const card = document.querySelector(`[data-card-prestige="${def.id}"]`);
+            if (!btn) continue;
+            const lv = state.prestigeUpgrades[def.id] || 0;
+            const isMax = lv >= def.maxLevel;
+            const canAfford = !isMax && (state.goldenSeeds || 0) >= getPrestigeUpgradeCost(def, lv);
+
+            if (card) {
+              card.className = `rounded-xl border p-3 transition flex items-center justify-between gap-2.5 ${
+                canAfford
+                  ? 'bg-[#fffbeb] border-[#f59e0b] shadow-xs'
+                  : 'bg-[#f5efe2]/80 border-[#dfd3bc] opacity-85'
+              }`;
+            }
+
+            if (isMax) continue;
+            btn.disabled = !canAfford;
+            btn.className = `shrink-0 px-2.5 py-2 rounded-xl font-bold text-xs transition flex flex-col items-center justify-center min-w-[74px] tabular-nums ${
+              canAfford
+                ? 'bg-[#d97706] hover:bg-[#b45309] active:scale-95 text-white shadow-xs cursor-pointer'
+                : 'bg-[#e3d8c3] text-[#8c7a62] cursor-not-allowed'
+            }`;
+          }
+        }
+      }
+
+      requestAnimationFrame(gameLoop);
+    }
+
+    // 初期化処理
+    window.addEventListener('load', () => {
+      loadGame();
+      syncAudioUi();
+      resizeCanvas();
+      for (let i = 0; i < 12; i++) {
+        spawnGrain(true);
+      }
+      updatePrestigeBadge();
+      updateHeaderStats();
+      renderShopList();
+      setInterval(() => saveGame(false), 30000);
+      requestAnimationFrame(gameLoop);
+    });
+  </script>
+</body>
+</html>
