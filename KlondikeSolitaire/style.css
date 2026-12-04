@@ -1,0 +1,25 @@
+html {
+    background: #fff;
+    height: 100vh;
+}
+
+/* カジノフェルト調の背景とカスタムスクロール無効化 */
+body {
+    font-family: 'Inter', sans-serif;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+    background: radial-gradient(circle at 50% 30%, #1e5631 0%, #11361c 65%, #081c0e 100%);
+    overflow: hidden;
+    height: 100vh;
+    margin: 0 auto !important;
+}
+
+.font-cinzel {
+    font-family: 'Cinzel', serif;
+}
+
+/* カスタムスクロールバー非表示 */
+::-webkit-scrollbar {
+    display: none;
+}

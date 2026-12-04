@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Klondike Solitaire</title>
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  
+  <link href="style.css" rel="stylesheet">
+</head>
+<body class="flex flex-col justify-between text-amber-100">
+
+  <!-- ヘッダー / ステータスバー -->
+  <header class="w-full bg-black/40 backdrop-blur-md border-b border-amber-500/20 px-4 py-2 sm:py-3 flex flex-wrap items-center justify-between gap-2 shadow-lg z-10">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-full bg-gradient-to-tr from-amber-600 to-yellow-300 flex items-center justify-center shadow-md shadow-amber-900/50">
+        <span class="text-xl font-bold text-gray-900 leading-none">♠</span>
+      </div>
+      <div>
+        <h1 class="text-base sm:text-lg font-cinzel font-bold text-yellow-300 tracking-wider drop-shadow">SOLITAIRE</h1>
+        <p class="text-[10px] text-amber-200/70 font-medium tracking-tight">KLONDIKE CLASSIC</p>
+      </div>
+    </div>
+
+    <!-- スコア / 時間 / 手数 -->
+    <div class="flex items-center gap-4 sm:gap-6 bg-black/30 px-4 py-1.5 rounded-full border border-white/10 shadow-inner">
+      <div class="text-center">
+        <div class="text-[10px] uppercase tracking-wider text-amber-200/60 font-semibold">Score</div>
+        <div id="scoreDisplay" class="text-base sm:text-lg font-mono font-bold text-yellow-400">0</div>
+      </div>
+      <div class="h-6 w-px bg-white/15"></div>
+      <div class="text-center">
+        <div class="text-[10px] uppercase tracking-wider text-amber-200/60 font-semibold">Moves</div>
+        <div id="movesDisplay" class="text-base sm:text-lg font-mono font-bold text-emerald-300">0</div>
+      </div>
+      <div class="h-6 w-px bg-white/15"></div>
+      <div class="text-center">
+        <div class="text-[10px] uppercase tracking-wider text-amber-200/60 font-semibold">Time</div>
+        <div id="timerDisplay" class="text-base sm:text-lg font-mono font-bold text-cyan-300">00:00</div>
+      </div>
+    </div>
+
+    <!-- モード切替 & コントロールアクション -->
+    <div class="flex items-center gap-2">
+      <!-- 1枚 / 3枚 ドロー選択スイッチ -->
+      <div class="bg-black/50 p-1 rounded-xl border border-amber-500/30 flex items-center shadow-sm">
+        <button id="draw1Btn" class="px-2.5 py-1 text-xs font-semibold rounded-lg transition-all duration-200 bg-amber-500 text-black shadow-md font-sans">
+          1 Draw
+        </button>
+        <button id="draw3Btn" class="px-2.5 py-1 text-xs font-semibold rounded-lg transition-all duration-200 text-amber-200/70 hover:text-white">
+          3 Draw
+        </button>
+      </div>
+
+      <button id="undoBtn" title="1手戻る" class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-white/10 hover:bg-white/20 active:scale-95 border border-white/20 transition-all text-amber-100 flex items-center gap-1 shadow">
+        <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><path d="M7,19V17h7.1q1.57,0 2.74-1T18,13.5T16.84,11T14.1,10H7.8l2.6,2.6L9,14L4,9L9,4l1.4,1.4L7.8,8h6.3q2.43,0 4.16,1.57T20,13.5t-1.74,3.93Q16.53,19 14.1,19H7Z"/></svg>
+        <span class="hidden sm:inline">Undo</span>
+      </button>
+
+      <button id="restartBtn" title="同じ配牌で再スタート" class="px-3 py-1.5 text-xs font-semibold rounded-xl bg-white/10 hover:bg-white/20 active:scale-95 border border-white/20 transition-all text-amber-100 flex items-center gap-1 shadow">
+        <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><path d="M11,20.95q-3.02-0.38-5.01-2.64T4,13q0-1.65 0.65-3.16T6.5,7.2L7.93,8.63Q6.98,9.48 6.49,10.6T6,13q0,2.2 1.4,3.89T11,18.95v2Zm2,0v-2q2.18-0.4 3.59-2.07T18,13q0-2.5-1.75-4.25T12,7H11.93l1.1,1.1l-1.4,1.4L8.13,6l3.5-3.5l1.4,1.4L11.93,5H12q3.35,0 5.68,2.32T20,13q0,3.02-1.99,5.29Q16.03,20.55 13,20.95Z"/></svg>
+        <span class="hidden sm:inline">Restart</span>
+      </button>
+
+      <!-- 自動回収ボタン (クリア確定・全手札判明時に出現) -->
+      <button id="autoCompleteBtn" title="自動回収" class="hidden px-3.5 py-1.5 text-xs font-bold rounded-xl bg-gradient-to-r from-emerald-400 via-teal-300 to-emerald-400 text-slate-950 shadow-lg font-sans transition-all animate-pulse border border-emerald-200 flex items-center gap-1">
+        <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><path d="M10.55,18.2L15.73,12h-4l0.72-5.68L7.83,13H11.3l-0.75,5.2ZM8,22l1-7H4L13,2h2l-1,8h6L10,22H8Zm3.78-9.75Z"/></svg>
+        <span class="hidden sm:inline">Auto</span>
+      </button>
+
+      <button id="newGameBtn" title="新しいゲーム" class="px-3.5 py-1.5 text-xs font-bold rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 active:scale-95 text-slate-950 shadow-md font-sans transition-all flex items-center gap-1">
+        <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><path d="M15.2,14.8l1.15-4.15L12.8,8.2l-1.15,4.15L15.2,14.8ZM4,18.83l-0.82-0.4Q2.4,18.1 2.13,17.31T2.2,15.75L4,11.85v6.98ZM8,21q-0.82,0-1.41-0.6T6,18.98V13l2.68,7.35q0.07,0.17 0.13,0.34T8.98,21H8Zm5.15-0.13q-0.78,0.27-1.55-0.07t-1.05-1.13L6.13,7.45Q5.85,6.68 6.2,5.91T7.33,4.88l7.53-2.75q0.77-0.28 1.54,0.07t1.04,1.13l4.45,12.23q0.28,0.78-0.07,1.54t-1.13,1.04l-7.53,2.75ZM12.45,19L20,16.25L15.53,4L8,6.75L12.45,19ZM14,11.5Z"/></svg>
+        <span class="hidden sm:inline">New Game</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Canvas ゲーム領域コンテナ (枠線・シャドウなし / max-width: 950px 中央揃え) -->
+  <div class="flex-1 w-full flex items-center justify-center overflow-hidden">
+    <main id="canvasContainer" class="relative w-full h-full overflow-hidden cursor-default">
+      <canvas id="gameCanvas" class="w-full h-full block"></canvas>
+
+      <!-- メッセージ通知トースト (中央下部) -->
+      <div id="toastMessage" class="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 px-4 py-2 rounded-xl bg-black/80 backdrop-blur-md text-amber-200 border border-amber-500/40 text-xs sm:text-sm font-semibold opacity-0 transition-opacity duration-300 shadow-xl">
+        カードを再配布しました
+      </div>
+
+      <!-- クリア時紙吹雪エフェクト用オーバーレイCanvas -->
+      <canvas id="confettiCanvas" class="pointer-events-none hidden fixed inset-0 w-full h-full z-40"></canvas>
+
+      <!-- 勝利モーダル（エンド画面） -->
+      <div id="victoryModal" class="hidden fixed inset-0 bg-black/75 backdrop-blur-md flex items-center justify-center p-4 z-30 transition-opacity">
+        <div class="bg-gradient-to-b from-stone-900 to-stone-950 border border-amber-500/50 rounded-3xl p-6 sm:p-8 max-w-sm w-full text-center shadow-2xl relative overflow-hidden">
+          <div class="absolute -top-12 -left-12 w-32 h-32 bg-amber-500/20 rounded-full blur-2xl"></div>
+          <div class="absolute -bottom-12 -right-12 w-32 h-32 bg-yellow-500/20 rounded-full blur-2xl"></div>
+
+          <div class="text-4xl sm:text-5xl mb-2">🏆</div>
+          <h2 id="victoryTitle" class="inline-block whitespace-nowrap text-2xl sm:text-3xl font-cinzel font-bold text-yellow-400 tracking-wide mb-1">CONGRATULATIONS!</h2>
+          <p id="victorySubtitle" class="text-xs text-amber-200/70 mb-6">見事にクロンダイクをクリアしました！</p>
+
+          <div class="bg-white/5 border border-white/10 rounded-2xl p-4 mb-6 space-y-2 text-sm">
+            <div class="flex justify-between text-amber-200/80">
+              <span>最終スコア:</span>
+              <span id="finalScore" class="font-bold text-yellow-300 font-mono text-base">0</span>
+            </div>
+            <div class="flex justify-between text-amber-200/80">
+              <span>クリアタイム:</span>
+              <span id="finalTime" class="font-bold text-cyan-300 font-mono">00:00</span>
+            </div>
+            <div class="flex justify-between text-amber-200/80">
+              <span>総手数:</span>
+              <span id="finalMoves" class="font-bold text-emerald-300 font-mono">0</span>
+            </div>
+          </div>
+
+          <div class="flex gap-3">
+            <button id="modalCloseBtn" class="hidden flex-1 py-2.5 rounded-xl border border-white/20 text-white/80 hover:bg-white/10 text-xs font-semibold transition">
+              盤面を見る
+            </button>
+            <button id="modalNewGameBtn" class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 text-stone-950 text-xs font-bold shadow-lg transition">
+              もう一度プレイ
+            </button>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- ゲーム内ロジック -->
+  <script src="app.js"></script>
+</body>
+</html>

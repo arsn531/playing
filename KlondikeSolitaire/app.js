@@ -1,0 +1,2009 @@
+/**
+ * Klondike Solitaire Canvas Engine - Full Smooth Motion Edition
+ */
+(function () {
+    // --- 定数 & 列挙 ---
+    const SUITS = {
+        SPADES: { symbol: '♠', color: '#1a1a1a', name: 'spades' },
+        HEARTS: { symbol: '♥', color: '#dc2626', name: 'hearts' },
+        CLUBS: { symbol: '♣', color: '#1a1a1a', name: 'clubs' },
+        DIAMONDS: { symbol: '♦', color: '#dc2626', name: 'diamonds' }
+    };
+
+    const RANKS = [
+        { value: 1, label: 'A' },
+        { value: 2, label: '2' },
+        { value: 3, label: '3' },
+        { value: 4, label: '4' },
+        { value: 5, label: '5' },
+        { value: 6, label: '6' },
+        { value: 7, label: '7' },
+        { value: 8, label: '8' },
+        { value: 9, label: '9' },
+        { value: 10, label: '10' },
+        { value: 11, label: 'J' },
+        { value: 12, label: 'Q' },
+        { value: 13, label: 'K' }
+    ];
+
+    // スコアリング定数
+    const SCORE_WASTE_TO_TABLEAU = 5;
+    const SCORE_WASTE_TO_FOUNDATION = 10;
+    const SCORE_TABLEAU_TO_FOUNDATION = 10;
+    const SCORE_FOUNDATION_TO_TABLEAU = -15;
+    const SCORE_FLIP_CARD = 5;
+    const SCORE_RECYCLE_PENALTY_DRAW1 = -100;
+    const SCORE_RECYCLE_PENALTY_DRAW3 = -20;
+
+    // --- DOM要素 ---
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const container = document.getElementById('canvasContainer');
+
+    const scoreEl = document.getElementById('scoreDisplay');
+    const movesEl = document.getElementById('movesDisplay');
+    const timerEl = document.getElementById('timerDisplay');
+    const toastEl = document.getElementById('toastMessage');
+
+    const draw1Btn = document.getElementById('draw1Btn');
+    const draw3Btn = document.getElementById('draw3Btn');
+    const undoBtn = document.getElementById('undoBtn');
+    const restartBtn = document.getElementById('restartBtn');
+    const autoCompleteBtn = document.getElementById('autoCompleteBtn');
+    const newGameBtn = document.getElementById('newGameBtn');
+
+    const victoryModal = document.getElementById('victoryModal');
+    const modalCloseBtn = document.getElementById('modalCloseBtn');
+    const modalNewGameBtn = document.getElementById('modalNewGameBtn');
+    const finalScoreEl = document.getElementById('finalScore');
+    const finalTimeEl = document.getElementById('finalTime');
+    const finalMovesEl = document.getElementById('finalMoves');
+    const victorySubtitleEl = document.getElementById('victorySubtitle');
+
+    // 紙吹雪専用Canvas
+    const confettiCanvas = document.getElementById('confettiCanvas');
+    const confettiCtx = confettiCanvas ? confettiCanvas.getContext('2d') : null;
+
+    const VICTORY_MESSAGES = [
+        '見事にクロンダイクをクリアしました！',
+        'すべてのカードが美しく揃いました！',
+        '完璧なカードさばきです！お見事！',
+        '素晴らしい集中力と判断力でした！',
+        '華麗なプレイで完全制覇達成！',
+        '王者の風格！見事な勝利です！',
+        'すべての山札を制覇しました！'
+    ];
+
+    // --- ゲーム状態管理 ---
+    let drawCount = 1;
+    let score = 0;
+    let moves = 0;
+    let timerSeconds = 0;
+    let timerInterval = null;
+    let isTimerRunning = false;
+    let recycleCount = 0;
+    let isGameWon = false;
+    let isAutoCompleting = false;
+    let celebrationParticles = [];
+    let confettiAnimId = null;
+
+    // アニメーションおよび排他制御
+    let activeAnimations = [];
+    let isInteractionLocked = false;
+
+    // 履歴管理（Undo用）
+    let historyStack = [];
+    let initialDeckSeed = [];
+
+    // 盤面データ構造
+    let stock = [];
+    let waste = [];
+    let foundations = [[], [], [], []];
+    let tableau = [[], [], [], [], [], [], []];
+
+    // レイアウト
+    let layout = {
+        maxBoardWidth: 950,
+        cardWidth: 80,
+        cardHeight: 116,
+        cardRadius: 8,
+        gapX: 16,
+        paddingX: 20,
+        paddingTop: 24,
+        tableauOffsetY: 160,
+        tableauCardOverlapY: 28,
+        tableauFaceDownOverlapY: 14,
+        wasteOffset3Draw: 24
+    };
+
+    // ドラッグ操作ステート
+    let drag = {
+        active: false,
+        pending: false, // ドラッグ開始の待機（しきい値判定用）
+        source: null,
+        cards: [],
+        originPos: { x: 0, y: 0 },
+        currentX: 0,
+        currentY: 0,
+        offsetX: 0,
+        offsetY: 0
+    };
+
+    // スナップバック（元の位置へ戻る）アニメーション中のカード非表示制御用
+    let returningState = {
+        active: false,
+        source: null,
+        count: 0
+    };
+
+    // Undoアニメーション中に移動先（復元後）の描画を一時非表示にするカード識別セット
+    let undoHiddenCards = new Set();
+    // 3ドロー時の捨て札（Waste）スライドアニメーション用状態
+    let wasteSlideAnim = null;
+
+    // 場札（Tableau）7列それぞれの現在の表示用重なり幅（スムーズ伸縮アニメーション用）
+    let currentTableauOverlaps = [28, 28, 28, 28, 28, 28, 28];
+    // 飛行アニメーション完了前に先行して目標重なり幅へ伸縮させるための仮想枚数補正
+    let pendingTableauCountDelta = [0, 0, 0, 0, 0, 0, 0];
+
+    // ダブルタップ / ダブルクリック検出用
+    let lastTapTime = 0;
+    let lastTapTarget = null;
+    let lastTapPos = { x: 0, y: 0 };
+    const DOUBLE_CLICK_THRESHOLD = 360;
+    const DRAG_THRESHOLD = 7;
+    let pointerDownPos = { x: 0, y: 0 };
+
+    // カードクラス
+    class Card {
+        constructor(suitKey, rankValue, faceUp = false) {
+            this.suitKey = suitKey;
+            this.suit = SUITS[suitKey];
+            this.rank = RANKS.find(r => r.value === rankValue);
+            this.faceUp = faceUp;
+            this.x = 0;
+            this.y = 0;
+        }
+
+        isRed() {
+            return this.suitKey === 'HEARTS' || this.suitKey === 'DIAMONDS';
+        }
+
+        clone() {
+            const c = new Card(this.suitKey, this.rank.value, this.faceUp);
+            c.x = this.x;
+            c.y = this.y;
+            return c;
+        }
+    }
+
+    // --- トースト通知 ---
+    let toastTimer = null;
+    function showToast(text) {
+        if (!toastEl) return;
+        toastEl.textContent = text;
+        toastEl.style.opacity = '1';
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+            toastEl.style.opacity = '0';
+        }, 1800);
+    }
+
+    // --- タイマー処理 ---
+    function startTimer() {
+        if (isTimerRunning) return;
+        isTimerRunning = true;
+        timerInterval = setInterval(() => {
+            timerSeconds++;
+            renderTimer();
+        }, 1000);
+    }
+
+    function stopTimer() {
+        isTimerRunning = false;
+        clearInterval(timerInterval);
+    }
+
+    function resetTimer() {
+        stopTimer();
+        timerSeconds = 0;
+        renderTimer();
+    }
+
+    function renderTimer() {
+        const m = Math.floor(timerSeconds / 60).toString().padStart(2, '0');
+        const s = (timerSeconds % 60).toString().padStart(2, '0');
+        timerEl.textContent = `${m}:${s}`;
+    }
+
+    function updateScore(delta) {
+        score = Math.max(0, score + delta);
+        scoreEl.textContent = score;
+    }
+
+    function addMove() {
+        moves++;
+        movesEl.textContent = moves;
+        if (!isTimerRunning && !isGameWon) {
+            startTimer();
+        }
+    }
+
+    // --- イージング関数 ---
+    function easeOutCubic(t) {
+        return 1 - Math.pow(1 - t, 3);
+    }
+
+    // --- 座標計算ヘルパー ---
+    function getStockPos() {
+        return { x: layout.paddingX, y: layout.paddingTop };
+    }
+
+    function getWastePos(index = -1) {
+        const baseX = layout.paddingX + layout.cardWidth + layout.gapX;
+        if (drawCount === 3) {
+            const count = waste.length;
+            const displayIdx = index >= 0 ? Math.min(2, index) : Math.min(2, Math.max(0, count - 1));
+            return { x: baseX + displayIdx * layout.wasteOffset3Draw, y: layout.paddingTop };
+        }
+        return { x: baseX, y: layout.paddingTop };
+    }
+
+    function getFoundationPos(colIndex) {
+        return {
+            x: layout.paddingX + (colIndex + 3) * (layout.cardWidth + layout.gapX),
+            y: layout.paddingTop
+        };
+    }
+
+    // 指定した場札列の表向きカード重なり幅を計算（画面下端を超える場合は自動圧縮）
+    function getColumnOverlapY(col) {
+        const defaultOverlap = layout.tableauCardOverlapY;
+        if (!col || col.length <= 1) return defaultOverlap;
+
+        let faceDownCount = 0;
+        let faceUpCount = 0;
+        for (let i = 0; i < col.length; i++) {
+            if (col[i].faceUp) faceUpCount++;
+            else faceDownCount++;
+        }
+
+        // 表向きカードの「重なり（ずらし）」が発生する回数（末尾カードは全体が見えるため -1）
+        const faceUpGaps = Math.max(0, faceUpCount - 1);
+        if (faceUpGaps === 0) return defaultOverlap;
+
+        const bottomMargin = Math.max(12, layout.paddingTop);
+        const maxAvailableHeight = container.clientHeight - layout.tableauOffsetY - bottomMargin;
+        const fixedHeight = faceDownCount * layout.tableauFaceDownOverlapY + layout.cardHeight;
+        const remainingForFaceUp = maxAvailableHeight - fixedHeight;
+
+        if (remainingForFaceUp < faceUpGaps * defaultOverlap) {
+            const minOverlap = Math.max(10, Math.round(layout.cardHeight * 0.13));
+            return Math.max(minOverlap, remainingForFaceUp / faceUpGaps);
+        }
+        return defaultOverlap;
+    }
+
+    // 進行中の移動を含めた実質的な列の重なり幅を取得
+    function getEffectiveColumnOverlapY(colIndex) {
+        const col = tableau[colIndex] || [];
+        const delta = pendingTableauCountDelta[colIndex] || 0;
+        if (delta <= 0) {
+            return getColumnOverlapY(col);
+        }
+        // 着地予定の表向きカード枚数分を加味して先に縮小目標を計算
+        const virtualCol = col.concat(Array(delta).fill({ faceUp: true }));
+        return getColumnOverlapY(virtualCol);
+    }
+
+    // 列インデックスを指定して現在の（または目標の）重なり幅を取得
+    function getTableauColOverlap(colIndex, useTarget = false) {
+        const col = tableau[colIndex];
+        if (!col) return layout.tableauCardOverlapY;
+        const target = getEffectiveColumnOverlapY(colIndex);
+        if (useTarget || currentTableauOverlaps[colIndex] === undefined) {
+            return target;
+        }
+        return currentTableauOverlaps[colIndex];
+    }
+
+    function getTableauPos(colIndex, cardIndex = -1) {
+        const col = tableau[colIndex] || [];
+        const x = layout.paddingX + colIndex * (layout.cardWidth + layout.gapX);
+        let y = layout.tableauOffsetY;
+        const targetIdx = cardIndex >= 0 ? cardIndex : col.length;
+        // 移動先の着地座標計算時は目標の重なり幅を使用
+        const faceUpOverlapY = getTableauColOverlap(colIndex, true);
+        for (let i = 0; i < targetIdx; i++) {
+            y += (col[i] && col[i].faceUp) ? faceUpOverlapY : layout.tableauFaceDownOverlapY;
+        }
+        return { x, y };
+    }
+
+    function getTargetCoords(target) {
+        if (target.zone === 'foundation') {
+            return getFoundationPos(target.colIndex);
+        } else if (target.zone === 'tableau') {
+            return getTableauPos(target.colIndex, target.cardIndex);
+        } else if (target.zone === 'waste') {
+            return getWastePos(target.cardIndex);
+        } else if (target.zone === 'stock') {
+            return getStockPos();
+        }
+        return { x: 0, y: 0 };
+    }
+
+    // --- アニメーション統合エンジン ---
+    function createCardAnimation(cards, fromPos, toPos, duration, options = {}) {
+        const anim = {
+            cards: Array.isArray(cards) ? cards : [cards],
+            fromX: fromPos.x,
+            fromY: fromPos.y,
+            toX: toPos.x,
+            toY: toPos.y,
+            startTime: performance.now() + (options.delay || 0),
+            duration: duration,
+            verticalSpacing: options.verticalSpacing || layout.tableauCardOverlapY,
+            faceUp: options.faceUp !== undefined ? options.faceUp : null,
+            onComplete: options.onComplete || null
+        };
+        activeAnimations.push(anim);
+        requestAnimationFrame(renderLoop);
+        return anim;
+    }
+
+    // --- 3ドロー時の捨て札(Waste)スライドアニメーション開始 ---
+    function triggerWasteSlide(shiftCount) {
+        if (drawCount !== 3 || shiftCount <= 0 || waste.length === 0) return;
+        wasteSlideAnim = {
+            startTime: performance.now(),
+            duration: 180,
+            shiftCount: shiftCount
+        };
+        requestAnimationFrame(renderLoop);
+    }
+
+    // カード識別キー生成（Undoアニメーション時の重複描画防止用）
+    function getCardKey(card) {
+        return `${card.suitKey}_${card.rank.value}`;
+    }
+
+    // --- ゲーム状態スナップショット (Undo用) ---
+    function saveState() {
+        const state = {
+            stock: stock.map(c => c.clone()),
+            waste: waste.map(c => c.clone()),
+            foundations: foundations.map(col => col.map(c => c.clone())),
+            tableau: tableau.map(col => col.map(c => c.clone())),
+            score: score,
+            moves: moves,
+            recycleCount: recycleCount
+        };
+        historyStack.push(state);
+        if (historyStack.length > 50) historyStack.shift();
+    }
+
+    // --- Undo操作 (スムーズ逆再生アニメーション) ---
+    function undo() {
+        if (isInteractionLocked || activeAnimations.length > 0) return;
+        if (historyStack.length === 0) {
+            showToast('これ以上戻せません');
+            return;
+        }
+
+        const prevState = historyStack.pop();
+        isInteractionLocked = true;
+
+        // 1. 現在の盤面から各カードの現在座標と所属ゾーン・列を記録
+        const currentCardInfo = new Map();
+        const recordCurrentPos = (card, pos, locationKey) => {
+            currentCardInfo.set(getCardKey(card), {
+                x: pos.x,
+                y: pos.y,
+                faceUp: card.faceUp,
+                locationKey: locationKey
+            });
+        };
+
+        const stockPos = getStockPos();
+        stock.forEach(c => recordCurrentPos(c, stockPos, 'stock'));
+
+        waste.forEach((c, idx) => {
+            let pos;
+            if (drawCount === 3) {
+                const visibleCount = Math.min(3, waste.length);
+                const startIndex = waste.length - visibleCount;
+                const dispIdx = idx < startIndex ? 0 : idx - startIndex;
+                pos = { x: layout.paddingX + layout.cardWidth + layout.gapX + dispIdx * layout.wasteOffset3Draw, y: layout.paddingTop };
+            } else {
+                pos = getWastePos();
+            }
+            recordCurrentPos(c, pos, 'waste');
+        });
+
+        foundations.forEach((col, fIdx) => {
+            const fPos = getFoundationPos(fIdx);
+            col.forEach(c => recordCurrentPos(c, fPos, `foundation_${fIdx}`));
+        });
+
+        tableau.forEach((col, cIdx) => {
+            let cy = layout.tableauOffsetY;
+            const tx = layout.paddingX + cIdx * (layout.cardWidth + layout.gapX);
+            const faceUpOverlapY = currentTableauOverlaps[cIdx] ?? getColumnOverlapY(col);
+            col.forEach(c => {
+                recordCurrentPos(c, { x: tx, y: cy }, `tableau_${cIdx}`);
+                cy += c.faceUp ? faceUpOverlapY : layout.tableauFaceDownOverlapY;
+            });
+        });
+
+        // 2. 復元後の盤面における各カードの目標座標と所属ゾーン・列を計算
+        const prevCardTargets = new Map();
+        prevState.stock.forEach(c => prevCardTargets.set(getCardKey(c), { pos: stockPos, card: c, locationKey: 'stock' }));
+
+        prevState.waste.forEach((c, idx) => {
+            let pos;
+            if (drawCount === 3) {
+                const visibleCount = Math.min(3, prevState.waste.length);
+                const startIndex = prevState.waste.length - visibleCount;
+                const dispIdx = idx < startIndex ? 0 : idx - startIndex;
+                pos = { x: layout.paddingX + layout.cardWidth + layout.gapX + dispIdx * layout.wasteOffset3Draw, y: layout.paddingTop };
+            } else {
+                pos = getWastePos();
+            }
+            prevCardTargets.set(getCardKey(c), { pos, card: c, locationKey: 'waste' });
+        });
+
+        prevState.foundations.forEach((col, fIdx) => {
+            const fPos = getFoundationPos(fIdx);
+            col.forEach(c => prevCardTargets.set(getCardKey(c), { pos: fPos, card: c, locationKey: `foundation_${fIdx}` }));
+        });
+
+        prevState.tableau.forEach((col, cIdx) => {
+            let cy = layout.tableauOffsetY;
+            const tx = layout.paddingX + cIdx * (layout.cardWidth + layout.gapX);
+            const faceUpOverlapY = getColumnOverlapY(col);
+            col.forEach(c => {
+                prevCardTargets.set(getCardKey(c), { pos: { x: tx, y: cy }, card: c, locationKey: `tableau_${cIdx}` });
+                cy += c.faceUp ? faceUpOverlapY : layout.tableauFaceDownOverlapY;
+            });
+        });
+
+        // 3. 所属場所（ゾーン・列）が変わったカードのみを飛行アニメーション対象として抽出
+        // （同じ列内での自動縮小解除に伴うY座標変化は、通常の場札描画のスムーズ伸縮に任せる）
+        const movedEntries = [];
+        undoHiddenCards.clear();
+
+        prevCardTargets.forEach((targetData, key) => {
+            const cur = currentCardInfo.get(key);
+            if (cur) {
+                const isSameLocation = cur.locationKey === targetData.locationKey;
+                const isSameTableauCol = isSameLocation && targetData.locationKey.startsWith('tableau_');
+                if (isSameTableauCol) return;
+
+                const dx = Math.abs(cur.x - targetData.pos.x);
+                const dy = Math.abs(cur.y - targetData.pos.y);
+                if (dx > 2 || dy > 2) {
+                    movedEntries.push({
+                        card: targetData.card,
+                        fromPos: { x: cur.x, y: cur.y },
+                        toPos: targetData.pos
+                    });
+                    undoHiddenCards.add(key);
+                }
+            }
+        });
+
+        // 同じ移動元・同じ移動先・連続するインデックスのカード群を1つの束（グループ）にまとめる
+        const groupedAnimations = [];
+        const sortedEntries = [...movedEntries].sort((a, b) => {
+            if (a.fromPos.x !== b.fromPos.x) return a.fromPos.x - b.fromPos.x;
+            return a.fromPos.y - b.fromPos.y;
+        });
+
+        sortedEntries.forEach(entry => {
+            const lastGroup = groupedAnimations[groupedAnimations.length - 1];
+            const isSameGroup = lastGroup &&
+                Math.abs(lastGroup.fromPos.x - entry.fromPos.x) < 2 &&
+                Math.abs(lastGroup.toPos.x - entry.toPos.x) < 2 &&
+                entry.fromPos.y > lastGroup.lastFromY &&
+                entry.toPos.y > lastGroup.lastToY &&
+                (entry.fromPos.y - lastGroup.lastFromY) <= layout.cardHeight * 0.5;
+
+            if (isSameGroup) {
+                lastGroup.cards.push(entry.card);
+                lastGroup.lastFromY = entry.fromPos.y;
+                lastGroup.lastToY = entry.toPos.y;
+            } else {
+                groupedAnimations.push({
+                    cards: [entry.card],
+                    fromPos: { ...entry.fromPos },
+                    toPos: { ...entry.toPos },
+                    lastFromY: entry.fromPos.y,
+                    lastToY: entry.toPos.y
+                });
+            }
+        });
+
+        // 盤面データを1手前の状態に更新
+        stock = prevState.stock;
+        waste = prevState.waste;
+        foundations = prevState.foundations;
+        tableau = prevState.tableau;
+        score = prevState.score;
+        moves = prevState.moves;
+        recycleCount = prevState.recycleCount;
+
+        scoreEl.textContent = score;
+        movesEl.textContent = moves;
+        //showToast('1手戻しました');
+
+        checkAutoCompleteAvailability();
+
+        if (groupedAnimations.length === 0) {
+            isInteractionLocked = false;
+            draw();
+            return;
+        }
+
+        // 束ごとに1つのアニメーションとして描画（常に奥のカードから手前のカード順に描画）
+        groupedAnimations.forEach((group, idx) => {
+            const spacing = group.cards.length > 1
+                ? (group.lastToY - group.toPos.y) / (group.cards.length - 1)
+                : layout.tableauCardOverlapY;
+
+            createCardAnimation(group.cards, group.fromPos, group.toPos, 210, {
+                delay: 0,
+                verticalSpacing: spacing,
+                onComplete: () => {
+                    group.cards.forEach(c => undoHiddenCards.delete(getCardKey(c)));
+                    if (idx === groupedAnimations.length - 1) {
+                        undoHiddenCards.clear();
+                        isInteractionLocked = false;
+                        draw();
+                    }
+                }
+            });
+        });
+    }
+
+    // --- レイアウト更新 ---
+    function updateLayout() {
+        const dpr = window.devicePixelRatio || 1;
+        const rect = container.getBoundingClientRect();
+
+        canvas.width = rect.width * dpr;
+        canvas.height = rect.height * dpr;
+        ctx.resetTransform();
+        ctx.scale(dpr, dpr);
+
+        const w = rect.width;
+        const h = rect.height;
+
+        const cols = 7;
+        const boardW = Math.min(w, layout.maxBoardWidth);
+        const boardOffsetX = (w - boardW) / 2;
+        const innerPadding = Math.max(10, boardW * 0.025);
+        const availableW = boardW - innerPadding * 2; 2;
+        let cardW = Math.floor((availableW - (cols - 1) * 8) / cols);
+        cardW = Math.min(cardW, 110);
+        cardW = Math.max(cardW, 40);
+
+        const cardH = Math.round(cardW * 1.42);
+        const gapX = (availableW - (cardW * cols)) / (cols - 1);
+
+        layout.cardWidth = cardW;
+        layout.cardHeight = cardH;
+        layout.cardRadius = Math.max(4, Math.round(cardW * 0.08));
+        layout.paddingX = boardOffsetX + innerPadding;
+        layout.gapX = gapX;
+        layout.paddingTop = Math.max(14, h * 0.02);
+        layout.tableauOffsetY = layout.paddingTop + cardH + Math.max(14, h * 0.025);
+        layout.tableauCardOverlapY = Math.max(16, Math.min(cardH * 0.28, 36));
+        layout.tableauFaceDownOverlapY = Math.max(8, Math.min(cardH * 0.12, 16));
+        layout.wasteOffset3Draw = Math.min(22, cardW * 0.25);
+
+        for (let i = 0; i < 7; i++) {
+            currentTableauOverlaps[i] = getColumnOverlapY(tableau[i]);
+        }
+    }
+
+    // --- カードデッキ生成 ---
+    function createDeck() {
+        const deck = [];
+        const suitKeys = Object.keys(SUITS);
+        for (const s of suitKeys) {
+            for (let r = 1; r <= 13; r++) {
+                deck.push(new Card(s, r, false));
+            }
+        }
+        return deck;
+    }
+
+    function shuffle(array) {
+        const arr = [...array];
+        for (let i = arr.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [arr[i], arr[j]] = [arr[j], arr[i]];
+        }
+        return arr;
+    }
+
+    // --- 新規ゲーム初期化 ---
+    function startNewGame(presetSeed = null) {
+        activeAnimations = [];
+        drag.active = false;
+        isInteractionLocked = false;
+        isAutoCompleting = false;
+        historyStack = [];
+        score = 0;
+        moves = 0;
+        recycleCount = 0;
+        isGameWon = false;
+        celebrationParticles = [];
+        stopConfetti();
+        scoreEl.textContent = '0';
+        movesEl.textContent = '0';
+        autoCompleteBtn.classList.add('hidden');
+        resetTimer();
+        victoryModal.classList.add('hidden');
+
+        foundations = [[], [], [], []];
+        tableau = [[], [], [], [], [], [], []];
+        pendingTableauCountDelta = [0, 0, 0, 0, 0, 0, 0];
+        waste = [];
+
+        let deck = presetSeed ? presetSeed.map(c => c.clone()) : shuffle(createDeck());
+        if (!presetSeed) {
+            initialDeckSeed = deck.map(c => c.clone());
+        }
+
+        // タブローへディール
+        for (let i = 0; i < 7; i++) {
+            for (let j = 0; j <= i; j++) {
+                const card = deck.pop();
+                card.faceUp = (j === i);
+                tableau[i].push(card);
+            }
+        }
+
+        stock = deck;
+        stock.forEach(c => c.faceUp = false);
+
+        updateLayout();
+        draw();
+    }
+
+    // --- ルール判定 ---
+    function canMoveToFoundation(card, fIndex) {
+        const pile = foundations[fIndex];
+        if (pile.length === 0) return card.rank.value === 1;
+        const top = pile[pile.length - 1];
+        return top.suitKey === card.suitKey && card.rank.value === top.rank.value + 1;
+    }
+
+    function canMoveToTableau(card, colIndex) {
+        const pile = tableau[colIndex];
+        if (pile.length === 0) return card.rank.value === 13;
+        const top = pile[pile.length - 1];
+        if (!top.faceUp) return false;
+        return top.isRed() !== card.isRed() && card.rank.value === top.rank.value - 1;
+    }
+
+    // --- 山札クリック (ドロー・リサイクル時のアニメーション) ---
+    function handleStockClick() {
+        if (isInteractionLocked || activeAnimations.length > 0) return;
+        saveState();
+        addMove();
+
+        const stockPos = getStockPos();
+
+        if (stock.length === 0) {
+            // リサイクル: ウェイストから山札へ全カードを滑らかに戻す
+            if (waste.length === 0) return;
+
+            recycleCount++;
+            if (drawCount === 1) {
+                updateScore(SCORE_RECYCLE_PENALTY_DRAW1);
+                //showToast('山札補充 (-100点)');
+            } else {
+                if (recycleCount >= 3) {
+                    updateScore(SCORE_RECYCLE_PENALTY_DRAW3);
+                    //showToast('山札補充 (-20点)');
+                } else {
+                    //showToast('山札を補充しました');
+                }
+            }
+
+            isInteractionLocked = true;
+            const returningCards = [...waste].reverse();
+            const fromPos = getWastePos();
+            waste = [];
+
+            returningCards.forEach((c, idx) => {
+                c.faceUp = false;
+                createCardAnimation(c, fromPos, stockPos, 220, {
+                    delay: idx * 25,
+                    faceUp: false,
+                    onComplete: () => {
+                        stock.push(c);
+                        if (idx === returningCards.length - 1) {
+                            isInteractionLocked = false;
+                            draw();
+                        }
+                    }
+                });
+            });
+        } else {
+            // ドロー: 山札からウェイストへ滑らかに飛行アニメーション
+            const count = Math.min(drawCount, stock.length);
+            const drawnCards = [];
+            for (let i = 0; i < count; i++) {
+                drawnCards.push(stock.pop());
+            }
+
+            isInteractionLocked = true;
+            drawnCards.forEach((card, idx) => {
+                const destPos = getWastePos(drawCount === 3 ? idx : 0);
+                createCardAnimation(card, stockPos, destPos, 200, {
+                    delay: idx * 50,
+                    faceUp: true,
+                    onComplete: () => {
+                        card.faceUp = true;
+                        waste.push(card);
+                        if (idx === drawnCards.length - 1) {
+                            isInteractionLocked = false;
+                            checkAutoCompleteAvailability();
+                            draw();
+                        }
+                    }
+                });
+            });
+        }
+        draw();
+    }
+
+    // --- ダブルクリック / オートムーブ ---
+    function tryAutoMoveCard(card, source) {
+        if (isInteractionLocked || activeAnimations.length > 0 || !card || !card.faceUp) return false;
+
+        // 1. 組札 (Foundation) 優先
+        for (let f = 0; f < 4; f++) {
+            if (canMoveToFoundation(card, f)) {
+                executeAnimatedMove(source, { zone: 'foundation', colIndex: f }, [card]);
+                return true;
+            }
+        }
+
+        // 2. タブロー (Tableau)
+        let movingCards = [card];
+        if (source.zone === 'tableau') {
+            movingCards = tableau[source.colIndex].slice(source.cardIndex);
+        }
+
+        for (let t = 0; t < 7; t++) {
+            if (source.zone === 'tableau' && source.colIndex === t) continue;
+            if (canMoveToTableau(card, t)) {
+                executeAnimatedMove(source, { zone: 'tableau', colIndex: t }, movingCards);
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // --- スムーズ移動実行関数 (全操作共通) ---
+    function executeAnimatedMove(source, target, cards, startPos = null) {
+        saveState();
+        isInteractionLocked = true;
+
+        // 3ドロー時に捨て札(Waste)から移動する場合、残り枚数に応じて何枚分スライドするかを計算
+        let wasteShiftCount = 0;
+        if (source.zone === 'waste' && drawCount === 3) {
+            const beforeVisible = Math.min(3, waste.length);
+            const afterVisible = Math.min(3, waste.length - 1);
+            // 3枚表示中かつ4枚以上あった場合は左から1枚繰り上がるため1列分スライド
+            if (waste.length > 3) {
+                wasteShiftCount = 1;
+            } else if (beforeVisible > afterVisible) {
+                wasteShiftCount = 0;
+            }
+        }
+
+        // 移動元のスタックからカードを抜き出し
+        if (source.zone === 'waste') {
+            waste.pop();
+            if (wasteShiftCount > 0) {
+                triggerWasteSlide(wasteShiftCount);
+            }
+        } else if (source.zone === 'tableau') {
+            tableau[source.colIndex].splice(source.cardIndex, cards.length);
+        } else if (source.zone === 'foundation') {
+            foundations[source.colIndex].pop();
+        }
+
+        const fromPos = startPos || (source.zone === 'tableau'
+            ? getTableauPos(source.colIndex, source.cardIndex)
+            : source.zone === 'waste'
+                ? getWastePos(drawCount === 3 ? Math.min(2, waste.length) : 0)
+                : getFoundationPos(source.colIndex));
+
+        // 移動先が場札の場合、飛行中から列の縮小を開始させて着地座標と完全一致させる
+        let targetSpacing = layout.tableauCardOverlapY;
+        if (target.zone === 'tableau') {
+            pendingTableauCountDelta[target.colIndex] += cards.length;
+            targetSpacing = getEffectiveColumnOverlapY(target.colIndex);
+            // 着地時点で目標の重なり幅に到達するよう即座に同期（途中の重なり崩れ防止）
+            currentTableauOverlaps[target.colIndex] = targetSpacing;
+        }
+
+        const toPos = getTargetCoords(target);
+
+        // 列のカード増減による重なり幅の伸縮アニメーションを開始
+        requestAnimationFrame(renderLoop);
+
+        createCardAnimation(cards, fromPos, toPos, 220, {
+            verticalSpacing: targetSpacing,
+            onComplete: () => {
+                addMove();
+
+                // 移動元タブローの未めくりカードをオープン
+                if (source.zone === 'tableau') {
+                    const col = tableau[source.colIndex];
+                    if (col.length > 0 && !col[col.length - 1].faceUp) {
+                        col[col.length - 1].faceUp = true;
+                        updateScore(SCORE_FLIP_CARD);
+                    }
+                }
+
+                // 移動先へ格納 & スコア加算
+                if (target.zone === 'foundation') {
+                    foundations[target.colIndex].push(...cards);
+                    if (source.zone === 'waste') updateScore(SCORE_WASTE_TO_FOUNDATION);
+                    else if (source.zone === 'tableau') updateScore(SCORE_TABLEAU_TO_FOUNDATION);
+                } else if (target.zone === 'tableau') {
+                    tableau[target.colIndex].push(...cards);
+                    if (source.zone === 'waste') updateScore(SCORE_WASTE_TO_TABLEAU);
+                    else if (source.zone === 'foundation') updateScore(SCORE_FOUNDATION_TO_TABLEAU);
+                }
+                if (target.zone === 'tableau') pendingTableauCountDelta[target.colIndex] = 0;
+
+                isInteractionLocked = false;
+                checkAutoCompleteAvailability();
+                checkWinCondition();
+                draw();
+            }
+        });
+    }
+
+    // --- オートコンプリート (全カードオープン時に全自動回収) ---
+    function checkAutoCompleteAvailability() {
+        if (isGameWon) return;
+        // 条件：場札（tableau）のすべてのカードが表向き（裏向きのカードが1枚もない）
+        const hasFaceDownCards = tableau.some(col => col.some(c => !c.faceUp));
+
+        // 全手札が判明しており、かつ組札（foundations）にまだ移されていないカードが残っている場合
+        if (!hasFaceDownCards) {
+            const remainingInTableau = tableau.reduce((sum, col) => sum + col.length, 0);
+            const remainingInStock = stock.length + waste.length;
+
+            if (remainingInTableau + remainingInStock > 0) {
+                autoCompleteBtn.classList.remove('hidden');
+                return;
+            }
+        }
+        autoCompleteBtn.classList.add('hidden');
+    }
+
+    function triggerAutoComplete() {
+        if (isAutoCompleting || isInteractionLocked) return;
+        isAutoCompleting = true;
+        autoCompleteBtn.classList.add('hidden');
+        showToast('自動回収中...');
+
+        let stuckCounter = 0;
+
+        function step() {
+            if (isGameWon) {
+                isAutoCompleting = false;
+                return;
+            }
+
+            // アニメーション完了待ち（ロック中・アニメーション中は待機して再チェック）
+            if (isInteractionLocked || activeAnimations.length > 0) {
+                setTimeout(step, 50);
+                return;
+            }
+
+            let found = false;
+
+            // 1. 捨て札(Waste)から組札へ移動可能かチェック
+            if (waste.length > 0) {
+                const wasteTop = waste[waste.length - 1];
+                for (let f = 0; f < 4; f++) {
+                    if (canMoveToFoundation(wasteTop, f)) {
+                        executeAnimatedMove(
+                            { zone: 'waste' },
+                            { zone: 'foundation', colIndex: f },
+                            [wasteTop]
+                        );
+                        found = true;
+                        break;
+                    }
+                }
+            }
+
+            // 2. 場札(Tableau)の末尾カードから組札へ移動可能かチェック
+            if (!found) {
+                for (let c = 0; c < 7; c++) {
+                    const col = tableau[c];
+                    if (col.length === 0) continue;
+                    const topCard = col[col.length - 1];
+
+                    for (let f = 0; f < 4; f++) {
+                        if (canMoveToFoundation(topCard, f)) {
+                            executeAnimatedMove(
+                                { zone: 'tableau', colIndex: c, cardIndex: col.length - 1 },
+                                { zone: 'foundation', colIndex: f },
+                                [topCard]
+                            );
+                            found = true;
+                            break;
+                        }
+                    }
+                    if (found) break;
+                }
+            }
+
+            // 3. 場札/捨て札から直接移せないが、山札(Stock)に残っている場合は1枚めくって継続
+            if (!found && (stock.length > 0 || waste.length > 0)) {
+                handleStockClick();
+                found = true;
+            }
+
+            if (found) {
+                stuckCounter = 0;
+                setTimeout(step, 120);
+            } else if (!isGameWon && stuckCounter < 5) {
+                // 状態反映のラグ対策として数回リトライ
+                stuckCounter++;
+                setTimeout(step, 100);
+            } else {
+                isAutoCompleting = false;
+            }
+        }
+
+        step();
+    }
+
+    // --- 勝利判定 ---
+    function checkWinCondition() {
+        const total = foundations.reduce((sum, pile) => sum + pile.length, 0);
+        if (total === 52 && !isGameWon) {
+            isGameWon = true;
+            stopTimer();
+            createCelebration();
+            showVictoryModal();
+        }
+    }
+
+    function showVictoryModal() {
+        if (victorySubtitleEl) {
+            const randomMsg = VICTORY_MESSAGES[Math.floor(Math.random() * VICTORY_MESSAGES.length)];
+            victorySubtitleEl.textContent = randomMsg;
+        }
+        finalScoreEl.textContent = score;
+        finalTimeEl.textContent = timerEl.textContent;
+        finalMovesEl.textContent = moves;
+        victoryModal.classList.remove('hidden');
+        fitVictoryTitle();
+    }
+
+    // 紙吹雪アニメーションの停止・クリア
+    function stopConfetti() {
+        if (confettiAnimId) {
+            cancelAnimationFrame(confettiAnimId);
+            confettiAnimId = null;
+        }
+        celebrationParticles = [];
+        if (confettiCanvas && confettiCtx) {
+            confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+            confettiCanvas.classList.add('hidden');
+        }
+    }
+
+    // 左右paddingを除いたモーダル内幅に CONGRATULATIONS! を自動調整
+    function fitVictoryTitle() {
+        const titleEl = document.getElementById('victoryTitle');
+        if (!titleEl || victoryModal.classList.contains('hidden')) return;
+
+        titleEl.style.fontSize = '';
+        const modalBox = titleEl.parentElement;
+        const style = window.getComputedStyle(modalBox);
+        const contentWidth =
+            modalBox.clientWidth -
+            parseFloat(style.paddingLeft) -
+            parseFloat(style.paddingRight);
+
+        const textWidth = titleEl.getBoundingClientRect().width;
+        if (textWidth > contentWidth && contentWidth > 0) {
+            const currentSize = parseFloat(window.getComputedStyle(titleEl).fontSize);
+            const fittedSize = Math.floor(currentSize * (contentWidth / textWidth) * 10) / 10;
+            titleEl.style.fontSize = `${Math.max(12, fittedSize)}px`;
+        }
+    }
+
+    function createCelebration() {
+        celebrationParticles = [];
+        if (!confettiCanvas || !confettiCtx) return;
+
+        stopConfetti();
+        confettiCanvas.classList.remove('hidden');
+
+        const dpr = window.devicePixelRatio || 1;
+        const rect = container.getBoundingClientRect();
+        confettiCanvas.width = rect.width * dpr;
+        confettiCanvas.height = rect.height * dpr;
+        confettiCtx.resetTransform();
+        confettiCtx.scale(dpr, dpr);
+
+        const w = rect.width;
+        const h = rect.height;
+        const colors = ['#fbbf24', '#f59e0b', '#ef4444', '#10b981', '#38bdf8', '#f472b6', '#ffffff'];
+
+        const spawnPiece = (isBurst = false) => {
+            return {
+                x: isBurst ? w * (0.2 + Math.random() * 0.6) : Math.random() * w,
+                y: isBurst ? h * 0.45 : -20 - Math.random() * h * 0.5,
+                vx: isBurst ? (Math.random() - 0.5) * 14 : (Math.random() - 0.5) * 1.5,
+                vy: isBurst ? -6 - Math.random() * 10 : 1.8 + Math.random() * 2.4,
+                w: Math.random() * 8 + 6,
+                h: Math.random() * 4 + 4,
+                color: colors[Math.floor(Math.random() * colors.length)],
+                rotation: Math.random() * 360,
+                vRot: (Math.random() - 0.5) * 8,
+                flipPhase: Math.random() * Math.PI * 2,
+                flipSpeed: 0.06 + Math.random() * 0.08,
+                swayPhase: Math.random() * Math.PI * 2,
+                swaySpeed: 0.02 + Math.random() * 0.03
+            };
+        };
+
+        // 初期バースト（下から弾ける紙吹雪）＋上部から降り注ぐ紙吹雪
+        for (let i = 0; i < 70; i++) celebrationParticles.push(spawnPiece(true));
+        for (let i = 0; i < 90; i++) celebrationParticles.push(spawnPiece(false));
+
+        function animateConfetti() {
+            if (!isGameWon) {
+                stopConfetti();
+                return;
+            }
+
+            const curW = container.clientWidth;
+            const curH = container.clientHeight;
+            confettiCtx.clearRect(0, 0, curW, curH);
+
+            for (let i = 0; i < celebrationParticles.length; i++) {
+                const p = celebrationParticles[i];
+                p.swayPhase += p.swaySpeed;
+                p.flipPhase += p.flipSpeed;
+                p.rotation += p.vRot;
+
+                // 初速の減衰と重力・空気抵抗
+                p.vx *= 0.96;
+                p.vy = Math.min(p.vy + 0.12, 3.2);
+                p.x += p.vx + Math.sin(p.swayPhase) * 1.1;
+                p.y += p.vy;
+
+                // 下端まで落ちたら上部から再投入して舞い続けさせる
+                if (p.y > curH + 20) {
+                    Object.assign(p, spawnPiece(false));
+                }
+
+                confettiCtx.save();
+                confettiCtx.translate(p.x, p.y);
+                confettiCtx.rotate((p.rotation * Math.PI) / 180);
+                confettiCtx.scale(1, Math.cos(p.flipPhase));
+                confettiCtx.fillStyle = p.color;
+                confettiCtx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+                confettiCtx.restore();
+            }
+
+            confettiAnimId = requestAnimationFrame(animateConfetti);
+        }
+
+        confettiAnimId = requestAnimationFrame(animateConfetti);
+    }
+
+    // --- 描画ロジック ---
+    function drawCardBack(x, y, w, h, r) {
+        ctx.save();
+        ctx.translate(x, y);
+
+        ctx.beginPath();
+        ctx.roundRect(0, 0, w, h, r);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = '#94a3b8';
+        ctx.stroke();
+
+        const inset = Math.max(3, w * 0.05);
+        ctx.beginPath();
+        ctx.roundRect(inset, inset, w - inset * 2, h - inset * 2, r * 0.7);
+        const grad = ctx.createLinearGradient(0, 0, w, h);
+        grad.addColorStop(0, '#1e3a8a');
+        grad.addColorStop(0.5, '#2563eb');
+        grad.addColorStop(1, '#1e3a8a');
+        ctx.fillStyle = grad;
+        ctx.fill();
+
+        ctx.strokeStyle = '#93c5fd';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        ctx.fillStyle = '#ffffff25';
+        ctx.beginPath();
+        ctx.arc(w / 2, h / 2, Math.min(w, h) * 0.22, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+    }
+
+    function drawCardFront(card, x, y, w, h, r, isFloating = false) {
+        ctx.save();
+        ctx.translate(x, y);
+
+        if (isFloating) {
+            ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
+            ctx.shadowBlur = 18;
+            ctx.shadowOffsetY = 10;
+        } else {
+            ctx.shadowColor = 'rgba(0, 0, 0, 0.2)';
+            ctx.shadowBlur = 4;
+            ctx.shadowOffsetY = 2;
+        }
+
+        ctx.beginPath();
+        ctx.roundRect(0, 0, w, h, r);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+
+        ctx.shadowColor = 'transparent';
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.stroke();
+
+        const textColor = card.isRed() ? '#dc2626' : '#111827';
+        ctx.fillStyle = textColor;
+
+        const fontSize = Math.max(9, Math.round(w * 0.19));
+        ctx.font = `bold ${fontSize}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+
+        const pad = Math.max(4, Math.round(w * 0.08));
+        const ccX = pad + fontSize * 0.35;
+        const ccY = pad * 1.5 + fontSize;
+        const ccW = fontSize * 2;
+        ctx.fillText(card.rank.label, ccX, pad, ccW);
+
+        const miniSuitSize = Math.max(9, Math.round(w * 0.16));
+        ctx.font = `${miniSuitSize}px sans-serif`;
+        ctx.fillText(card.suit.symbol, ccX, ccY, ccW);
+
+        ctx.save();
+        ctx.translate(w, h);
+        ctx.rotate(Math.PI);
+        ctx.font = `bold ${fontSize}px sans-serif`;
+        ctx.fillText(card.rank.label, ccX, pad);
+        ctx.font = `${miniSuitSize}px sans-serif`;
+        ctx.fillText(card.suit.symbol, ccX, ccY, ccW);
+        ctx.restore();
+
+        if (['J', 'Q', 'K'].includes(card.rank.label)) {
+            drawCourtCardIllustration(card, w, h);
+        } else {
+            const centerSize = Math.max(16, Math.round(w * 0.38));
+            ctx.font = `${centerSize}px sans-serif`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(card.suit.symbol, w / 2, h / 2);
+        }
+
+        ctx.restore();
+    }
+
+    // 絵札 (K, Q, J) 専用の中央ベクターイラスト描画
+    function drawCourtCardIllustration(card, w, h) {
+        const isRed = card.isRed();
+        const mainColor = isRed ? '#dc2626' : '#1e293b';
+        const subColor = isRed ? '#fca5a5' : '#cbd5e1';
+        const goldColor = '#d97706';
+        const goldLight = '#fbbf24';
+
+        const frameX = w * 0.23;
+        const frameY = h * 0.18;
+        const frameW = w * 0.54;
+        const frameH = h * 0.64;
+        const cx = w / 2;
+        const cy = h / 2;
+
+        ctx.save();
+
+        // 1. 中央装飾フレーム（内枠）
+        ctx.beginPath();
+        ctx.roundRect(frameX, frameY, frameW, frameH, Math.max(3, w * 0.04));
+        ctx.fillStyle = isRed ? 'rgba(254, 226, 226, 0.35)' : 'rgba(241, 245, 249, 0.55)';
+        ctx.fill();
+        ctx.lineWidth = Math.max(1, w * 0.015);
+        ctx.strokeStyle = goldColor;
+        ctx.stroke();
+
+        // 内側の二重線
+        const inset = Math.max(2, w * 0.025);
+        ctx.beginPath();
+        ctx.roundRect(frameX + inset, frameY + inset, frameW - inset * 2, frameH - inset * 2, Math.max(2, w * 0.02));
+        ctx.lineWidth = 0.8;
+        ctx.strokeStyle = subColor;
+        ctx.stroke();
+
+        // 2. 背景の透かしスート（上下対称）
+        ctx.fillStyle = isRed ? 'rgba(220, 38, 38, 0.12)' : 'rgba(15, 23, 42, 0.10)';
+        ctx.font = `${Math.round(frameW * 0.42)}px sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(card.suit.symbol, cx, frameY + frameH * 0.26);
+
+        ctx.save();
+        ctx.translate(cx, frameY + frameH * 0.74);
+        ctx.rotate(Math.PI);
+        ctx.fillText(card.suit.symbol, 0, 0);
+        ctx.restore();
+
+        // 3. ランク別の専用シンボルイラスト（K: 王冠 / Q: ティアラと薔薇 / J: 羽根付き帽子と剣）
+        const iconScale = Math.min(frameW, frameH * 0.55);
+
+        if (card.rank.label === 'K') {
+            // --- KING: 重厚な王冠イラスト ---
+            const cw = iconScale * 0.72;
+            const ch = iconScale * 0.48;
+            const topY = cy - ch * 0.55;
+            const botY = cy + ch * 0.45;
+
+            ctx.beginPath();
+            ctx.moveTo(cx - cw * 0.45, botY);
+            ctx.lineTo(cx - cw * 0.55, topY + ch * 0.25);
+            ctx.lineTo(cx - cw * 0.22, topY + ch * 0.55);
+            ctx.lineTo(cx, topY);
+            ctx.lineTo(cx + cw * 0.22, topY + ch * 0.55);
+            ctx.lineTo(cx + cw * 0.55, topY + ch * 0.25);
+            ctx.lineTo(cx + cw * 0.45, botY);
+            ctx.closePath();
+
+            const grad = ctx.createLinearGradient(cx - cw / 2, topY, cx + cw / 2, botY);
+            grad.addColorStop(0, goldLight);
+            grad.addColorStop(0.5, '#f59e0b');
+            grad.addColorStop(1, '#b45309');
+            ctx.fillStyle = grad;
+            ctx.fill();
+            ctx.lineWidth = Math.max(1, w * 0.015);
+            ctx.strokeStyle = '#78350f';
+            ctx.stroke();
+
+            // 王冠の先端宝石（3点）
+            const gems = [
+                { x: cx - cw * 0.55, y: topY + ch * 0.22 },
+                { x: cx, y: topY - ch * 0.05 },
+                { x: cx + cw * 0.55, y: topY + ch * 0.22 }
+            ];
+            gems.forEach(g => {
+                ctx.beginPath();
+                ctx.arc(g.x, g.y, Math.max(1.5, w * 0.022), 0, Math.PI * 2);
+                ctx.fillStyle = mainColor;
+                ctx.fill();
+            });
+
+            // 王冠の帯ライン
+            ctx.fillStyle = mainColor;
+            ctx.fillRect(cx - cw * 0.43, botY - ch * 0.2, cw * 0.86, ch * 0.14);
+
+        } else if (card.rank.label === 'Q') {
+            // --- QUEEN: 優雅なティアラ＆スートジュエル ---
+            const tw = iconScale * 0.68;
+            const th = iconScale * 0.44;
+            const botY = cy + th * 0.42;
+            const topY = cy - th * 0.52;
+
+            // ティアラのアーチ曲線
+            ctx.beginPath();
+            ctx.moveTo(cx - tw * 0.48, botY);
+            ctx.quadraticCurveTo(cx - tw * 0.35, topY + th * 0.35, cx - tw * 0.2, topY + th * 0.52);
+            ctx.quadraticCurveTo(cx, topY - th * 0.1, cx + tw * 0.2, topY + th * 0.52);
+            ctx.quadraticCurveTo(cx + tw * 0.35, topY + th * 0.35, cx + tw * 0.48, botY);
+            ctx.closePath();
+
+            const grad = ctx.createLinearGradient(cx, topY, cx, botY);
+            grad.addColorStop(0, '#fde68a');
+            grad.addColorStop(1, goldColor);
+            ctx.fillStyle = grad;
+            ctx.fill();
+            ctx.lineWidth = Math.max(1, w * 0.014);
+            ctx.strokeStyle = '#92400e';
+            ctx.stroke();
+
+            // 中央の大きなスート宝石
+            ctx.fillStyle = mainColor;
+            ctx.font = `${Math.round(iconScale * 0.28)}px sans-serif`;
+            ctx.fillText(card.suit.symbol, cx, cy + th * 0.05);
+
+        } else if (card.rank.label === 'J') {
+            // --- JACK: 騎士の盾（シールド）＆羽根飾りエンブレム ---
+            const sw = iconScale * 0.52;
+            const sh = iconScale * 0.58;
+            const topY = cy - sh * 0.48;
+            const botY = cy + sh * 0.52;
+
+            // シールド（盾）の外形
+            ctx.beginPath();
+            ctx.moveTo(cx - sw * 0.5, topY);
+            ctx.lineTo(cx + sw * 0.5, topY);
+            ctx.lineTo(cx + sw * 0.5, topY + sh * 0.45);
+            ctx.quadraticCurveTo(cx + sw * 0.45, botY - sh * 0.15, cx, botY);
+            ctx.quadraticCurveTo(cx - sw * 0.45, botY - sh * 0.15, cx - sw * 0.5, topY + sh * 0.45);
+            ctx.closePath();
+
+            ctx.fillStyle = mainColor;
+            ctx.fill();
+            ctx.lineWidth = Math.max(1.2, w * 0.018);
+            ctx.strokeStyle = goldLight;
+            ctx.stroke();
+
+            // 盾の斜めストライプ装飾
+            ctx.save();
+            ctx.clip();
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+            ctx.lineWidth = sw * 0.22;
+            ctx.beginPath();
+            ctx.moveTo(cx - sw, topY);
+            ctx.lineTo(cx + sw, botY);
+            ctx.stroke();
+            ctx.restore();
+
+            // 盾の中央に白抜きのスートマーク
+            ctx.fillStyle = '#ffffff';
+            ctx.font = `${Math.round(sw * 0.52)}px sans-serif`;
+            ctx.fillText(card.suit.symbol, cx, cy);
+        }
+
+        ctx.restore();
+    }
+
+    function drawEmptySlot(x, y, w, h, r, label = '', icon = '') {
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(x, y, w, h, r);
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+        ctx.fill();
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
+        ctx.stroke();
+
+        if (icon || label) {
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            if (icon) {
+                ctx.font = `${Math.round(w * 0.35)}px sans-serif`;
+                ctx.fillText(icon, x + w / 2, y + h / 2);
+            } else if (label) {
+                ctx.font = `bold ${Math.round(w * 0.24)}px sans-serif`;
+                ctx.fillText(label, x + w / 2, y + h / 2);
+            }
+        }
+        ctx.restore();
+    }
+
+    function draw() {
+        const w = container.clientWidth;
+        const h = container.clientHeight;
+        ctx.clearRect(0, 0, w, h);
+
+        const { cardWidth: cw, cardHeight: ch, cardRadius: cr, paddingX, paddingTop, gapX, tableauOffsetY } = layout;
+
+        // 1. 山札 (Stock)
+        const stockPos = getStockPos();
+        if (stock.length === 0) {
+            drawEmptySlot(stockPos.x, stockPos.y, cw, ch, cr, '↻');
+        } else {
+            const thickness = Math.min(stock.length, 3);
+            for (let i = 0; i < thickness; i++) {
+                drawCardBack(stockPos.x - i, stockPos.y - i, cw, ch, cr);
+            }
+        }
+
+        // 2. 捨て札 (Waste)
+        const wasteBaseX = paddingX + cw + gapX;
+        if (waste.length === 0) {
+            drawEmptySlot(wasteBaseX, paddingTop, cw, ch, cr);
+        } else {
+            if (drawCount === 3) {
+                const count = Math.min(3, waste.length);
+                const startIndex = waste.length - count;
+
+                const isSingleCardHidden = waste.length === 1 && (
+                    (drag.active && drag.source.zone === 'waste') ||
+                    (returningState.active && returningState.source.zone === 'waste') ||
+                    undoHiddenCards.has(getCardKey(waste[0]))
+                );
+                if (isSingleCardHidden) {
+                    drawEmptySlot(wasteBaseX, paddingTop, cw, ch, cr);
+                }
+
+                // スライドアニメーションの補間オフセット計算
+                let slideOffsetPx = 0;
+                if (wasteSlideAnim) {
+                    const elapsed = performance.now() - wasteSlideAnim.startTime;
+                    const progress = Math.min(1, elapsed / wasteSlideAnim.duration);
+                    const ease = easeOutCubic(progress);
+                    // 左にあった位置(-1列分)から現在位置(0)へ滑らかに移動
+                    slideOffsetPx = -wasteSlideAnim.shiftCount * layout.wasteOffset3Draw * (1 - ease);
+                    if (progress >= 1) {
+                        wasteSlideAnim = null;
+                    }
+                }
+
+                // アニメーション中に左端へ新しく顔を出すカードを1枚下から先読み描画
+                if (wasteSlideAnim && startIndex > 0) {
+                    const emergingCard = waste[startIndex - 1];
+                    if (!undoHiddenCards.has(getCardKey(emergingCard))) {
+                        drawCardFront(emergingCard, wasteBaseX, paddingTop, cw, ch, cr);
+                    }
+                }
+
+                for (let i = 0; i < count; i++) {
+                    const card = waste[startIndex + i];
+                    if (undoHiddenCards.has(getCardKey(card))) continue;
+                    const isHiddenByDrag = drag.active && drag.source.zone === 'waste' && startIndex + i === waste.length - 1;
+                    const isHiddenByReturn = returningState.active && returningState.source.zone === 'waste' && startIndex + i === waste.length - 1;
+                    if (isHiddenByDrag || isHiddenByReturn) continue;
+                    const offsetX = i * layout.wasteOffset3Draw + slideOffsetPx;
+                    drawCardFront(card, wasteBaseX + offsetX, paddingTop, cw, ch, cr);
+                }
+            } else {
+                // 1ドロー時：ドラッグ中または戻るアニメーション中は1枚後ろのカードを表示する
+                const isTopHidden = (drag.active && drag.source.zone === 'waste') ||
+                                    (returningState.active && returningState.source.zone === 'waste') ||
+                                    undoHiddenCards.has(getCardKey(waste[waste.length - 1]));
+                if (!isTopHidden) {
+                    drawCardFront(waste[waste.length - 1], wasteBaseX, paddingTop, cw, ch, cr);
+                } else if (waste.length > 1) {
+                    const secondCard = waste[waste.length - 2];
+                    if (!undoHiddenCards.has(getCardKey(secondCard))) {
+                        drawCardFront(secondCard, wasteBaseX, paddingTop, cw, ch, cr);
+                    }
+                } else {
+                    drawEmptySlot(wasteBaseX, paddingTop, cw, ch, cr);
+                }
+            }
+        }
+
+        // 3. 組札 (Foundations)
+        for (let i = 0; i < 4; i++) {
+            const fPos = getFoundationPos(i);
+            const pile = foundations[i];
+            if (pile.length === 0) {
+                drawEmptySlot(fPos.x, fPos.y, cw, ch, cr);
+            } else {
+                const top = pile[pile.length - 1];
+                const isTopHidden = (drag.active && drag.source.zone === 'foundation' && drag.source.colIndex === i) ||
+                                    (returningState.active && returningState.source.zone === 'foundation' && returningState.source.colIndex === i) ||
+                                    undoHiddenCards.has(getCardKey(top));
+                if (!isTopHidden) {
+                    drawCardFront(top, fPos.x, fPos.y, cw, ch, cr);
+                } else if (pile.length > 1) {
+                    const secondCard = pile[pile.length - 2];
+                    if (!undoHiddenCards.has(getCardKey(secondCard))) {
+                        drawCardFront(secondCard, fPos.x, fPos.y, cw, ch, cr);
+                    } else {
+                        drawEmptySlot(fPos.x, fPos.y, cw, ch, cr);
+                    }
+                } else {
+                    drawEmptySlot(fPos.x, fPos.y, cw, ch, cr);
+                }
+            }
+        }
+
+        // 4. 場札 (Tableau)
+        for (let c = 0; c < 7; c++) {
+            const tx = paddingX + c * (cw + gapX);
+            const pile = tableau[c];
+
+            // 目標の重なり幅へ向かって滑らかに補間（イージング追従）
+            const targetOverlap = getEffectiveColumnOverlapY(c);
+            if (currentTableauOverlaps[c] === undefined) {
+                currentTableauOverlaps[c] = targetOverlap;
+            }
+            const diff = targetOverlap - currentTableauOverlaps[c];
+            if (Math.abs(diff) > 0.15) {
+                currentTableauOverlaps[c] += diff * 0.25;
+            } else {
+                currentTableauOverlaps[c] = targetOverlap;
+            }
+
+            if (pile.length === 0) {
+                drawEmptySlot(tx, tableauOffsetY, cw, ch, cr, 'K');
+            } else {
+                let cy = tableauOffsetY;
+                const faceUpOverlapY = currentTableauOverlaps[c];
+                // 列内の途中のカードが浮き出ないよう、必ずインデックス順（奥→手前）に描画
+                for (let r = 0; r < pile.length; r++) {
+                    const isHiddenByDrag = drag.active && drag.source.zone === 'tableau' && drag.source.colIndex === c && r >= drag.source.cardIndex;
+                    const isHiddenByReturn = returningState.active && returningState.source.zone === 'tableau' && returningState.source.colIndex === c && r >= returningState.source.cardIndex;
+                    if (isHiddenByDrag || isHiddenByReturn) {
+                        if (r === 0) {
+                            drawEmptySlot(tx, tableauOffsetY, cw, ch, cr, 'K');
+                        }
+                        break;
+                    }
+                    const card = pile[r];
+                    card.x = tx;
+                    card.y = cy;
+                    if (undoHiddenCards.has(getCardKey(card))) {
+                        if (r === 0 && pile.length === 1) {
+                            drawEmptySlot(tx, tableauOffsetY, cw, ch, cr, 'K');
+                        }
+                        cy += card.faceUp ? faceUpOverlapY : layout.tableauFaceDownOverlapY;
+                        continue;
+                    }
+                    if (card.faceUp) {
+                        drawCardFront(card, tx, cy, cw, ch, cr);
+                        cy += faceUpOverlapY;
+                    } else {
+                        drawCardBack(tx, cy, cw, ch, cr);
+                        cy += layout.tableauFaceDownOverlapY;
+                    }
+                }
+            }
+        }
+
+        // 5. ドラッグ中のカード (最前面フローティングレイヤー)
+        if (drag.active && drag.cards.length > 0) {
+            const dragX = drag.currentX - drag.offsetX;
+            let dragY = drag.currentY - drag.offsetY;
+            const dragSpacing = (drag.source && drag.source.zone === 'tableau')
+                ? (currentTableauOverlaps[drag.source.colIndex] || getColumnOverlapY(tableau[drag.source.colIndex]))
+                : layout.tableauCardOverlapY;
+            for (let i = 0; i < drag.cards.length; i++) {
+                drawCardFront(drag.cards[i], dragX, dragY, cw, ch, cr, true);
+                dragY += dragSpacing;
+            }
+        }
+
+        // 6. アニメーション飛行中カード (最前面レイヤー)
+        const now = performance.now();
+        for (let a = activeAnimations.length - 1; a >= 0; a--) {
+            const anim = activeAnimations[a];
+            if (now < anim.startTime) continue;
+
+            const elapsed = now - anim.startTime;
+            const progress = Math.min(1, elapsed / anim.duration);
+            const ease = easeOutCubic(progress);
+
+            const curX = anim.fromX + (anim.toX - anim.fromX) * ease;
+            const curY = anim.fromY + (anim.toY - anim.fromY) * ease;
+
+            let cardY = curY;
+            for (let i = 0; i < anim.cards.length; i++) {
+                const card = anim.cards[i];
+                const isCardFaceUp = anim.faceUp !== null ? anim.faceUp : card.faceUp;
+                if (isCardFaceUp) {
+                    drawCardFront(card, curX, cardY, cw, ch, cr, true);
+                } else {
+                    drawCardBack(curX, cardY, cw, ch, cr);
+                }
+                cardY += anim.verticalSpacing;
+            }
+
+            if (progress >= 1) {
+                activeAnimations.splice(a, 1);
+                if (anim.onComplete) anim.onComplete();
+            }
+        }
+
+        // 7. 勝利時パーティクル
+        if (celebrationParticles.length > 0) {
+            updateAndDrawParticles();
+        }
+    }
+
+    function renderLoop() {
+        draw();
+        // いずれかの場札列が目標の重なり幅へ伸縮アニメーション中か判定
+        const isTableauResizing = tableau.some((col, idx) => {
+            const target = getEffectiveColumnOverlapY(idx);
+            return Math.abs(target - (currentTableauOverlaps[idx] ?? target)) > 0.15;
+        });
+        if (activeAnimations.length > 0 || celebrationParticles.length > 0 || wasteSlideAnim !== null || isTableauResizing) {
+            requestAnimationFrame(renderLoop);
+        }
+    }
+
+    function updateAndDrawParticles() {
+        for (let i = celebrationParticles.length - 1; i >= 0; i--) {
+            const p = celebrationParticles[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            p.vy += 0.4;
+            p.rotation += p.vRot;
+            p.alpha -= 0.006;
+
+            if (p.alpha <= 0 || p.y > container.clientHeight + 50) {
+                celebrationParticles.splice(i, 1);
+                continue;
+            }
+
+            ctx.save();
+            ctx.translate(p.x, p.y);
+            ctx.rotate((p.rotation * Math.PI) / 180);
+            ctx.globalAlpha = Math.max(0, p.alpha);
+            ctx.fillStyle = p.color;
+            ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size);
+            ctx.restore();
+        }
+    }
+
+    // --- ヒット判定 ---
+    function getHitElement(x, y) {
+        const { cardWidth: cw, cardHeight: ch, paddingX, paddingTop, gapX, tableauOffsetY } = layout;
+
+        // 山札
+        if (x >= paddingX && x <= paddingX + cw && y >= paddingTop && y <= paddingTop + ch) {
+            return { zone: 'stock' };
+        }
+
+        // 捨て札
+        const wasteX = paddingX + cw + gapX;
+        let wasteActualX = wasteX;
+        if (drawCount === 3 && waste.length > 1) {
+            const count = Math.min(3, waste.length);
+            wasteActualX = wasteX + (count - 1) * layout.wasteOffset3Draw;
+        }
+        if (waste.length > 0 && x >= wasteActualX && x <= wasteActualX + cw && y >= paddingTop && y <= paddingTop + ch) {
+            return { zone: 'waste', cardIndex: waste.length - 1, card: waste[waste.length - 1] };
+        }
+
+        // 組札
+        for (let i = 0; i < 4; i++) {
+            const fx = paddingX + (i + 3) * (cw + gapX);
+            if (x >= fx && x <= fx + cw && y >= paddingTop && y <= paddingTop + ch) {
+                const pile = foundations[i];
+                return {
+                    zone: 'foundation',
+                    colIndex: i,
+                    card: pile.length > 0 ? pile[pile.length - 1] : null
+                };
+            }
+        }
+
+        // 場札
+        for (let c = 0; c < 7; c++) {
+            const tx = paddingX + c * (cw + gapX);
+            if (x >= tx && x <= tx + cw) {
+                const pile = tableau[c];
+                if (pile.length === 0) {
+                    if (y >= tableauOffsetY && y <= tableauOffsetY + ch) {
+                        return { zone: 'tableau', colIndex: c, cardIndex: -1, card: null };
+                    }
+                    continue;
+                }
+
+                let cy = tableauOffsetY;
+                const positions = [];
+                const faceUpOverlapY = currentTableauOverlaps[c] || getColumnOverlapY(pile);
+                for (let r = 0; r < pile.length; r++) {
+                    positions.push(cy);
+                    cy += pile[r].faceUp ? faceUpOverlapY : layout.tableauFaceDownOverlapY;
+                }
+
+                for (let r = pile.length - 1; r >= 0; r--) {
+                    const cardTopY = positions[r];
+                    const cardBottomY = (r === pile.length - 1) ? cardTopY + ch : positions[r + 1];
+
+                    if (y >= cardTopY && y <= cardBottomY && x >= tx && x <= tx + cw) {
+                        return {
+                            zone: 'tableau',
+                            colIndex: c,
+                            cardIndex: r,
+                            card: pile[r]
+                        };
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+
+    // --- ドロップ先判定 ---
+    function getDropTarget(x, y) {
+        const { cardWidth: cw, cardHeight: ch, paddingX, paddingTop, gapX, tableauOffsetY } = layout;
+
+        // 組札
+        for (let i = 0; i < 4; i++) {
+            const fx = paddingX + (i + 3) * (cw + gapX);
+            if (x >= fx - 10 && x <= fx + cw + 10 && y >= paddingTop - 10 && y <= paddingTop + ch + 20) {
+                return { zone: 'foundation', colIndex: i };
+            }
+        }
+
+        // 場札
+        for (let c = 0; c < 7; c++) {
+            const tx = paddingX + c * (cw + gapX);
+            if (x >= tx - 10 && x <= tx + cw + 10) {
+                const pile = tableau[c];
+                let topY = tableauOffsetY;
+                if (pile.length > 0) {
+                    let cy = tableauOffsetY;
+                    const faceUpOverlapY = currentTableauOverlaps[c] || getColumnOverlapY(pile);
+                    for (let r = 0; r < pile.length - 1; r++) {
+                        cy += pile[r].faceUp ? faceUpOverlapY : layout.tableauFaceDownOverlapY;
+                    }
+                    topY = cy;
+                }
+                if (y >= topY - 20 && y <= topY + ch + 120) {
+                    return { zone: 'tableau', colIndex: c };
+                }
+            }
+        }
+
+        return null;
+    }
+
+    // --- イベントハンドラ ---
+    function getCanvasCoords(e) {
+        const rect = canvas.getBoundingClientRect();
+        const clientX = e.touches && e.touches.length > 0 ? e.touches[0].clientX : (e.changedTouches && e.changedTouches.length > 0 ? e.changedTouches[0].clientX : e.clientX);
+        const clientY = e.touches && e.touches.length > 0 ? e.touches[0].clientY : (e.changedTouches && e.changedTouches.length > 0 ? e.changedTouches[0].clientY : e.clientY);
+        return {
+            x: clientX - rect.left,
+            y: clientY - rect.top
+        };
+    }
+
+    function handlePointerDown(e) {
+        if (isGameWon || isInteractionLocked) return;
+        const coords = getCanvasCoords(e);
+        pointerDownPos = { x: coords.x, y: coords.y };
+
+        const hit = getHitElement(coords.x, coords.y);
+        if (!hit) return;
+
+        // 山札クリック
+        if (hit.zone === 'stock') {
+            handleStockClick();
+            return;
+        }
+
+        if (!hit.card || !hit.card.faceUp) return;
+
+        // ドラッグ待機状態（まだアクティブにはせず、しきい値以上の移動でアクティブ化）
+        drag.pending = true;
+        drag.active = false;
+        drag.source = hit;
+        drag.currentX = coords.x;
+        drag.currentY = coords.y;
+
+        if (hit.zone === 'tableau') {
+            drag.cards = tableau[hit.colIndex].slice(hit.cardIndex);
+            const slotPos = getTableauPos(hit.colIndex, hit.cardIndex);
+            drag.originPos = slotPos;
+            drag.offsetX = coords.x - slotPos.x;
+            drag.offsetY = coords.y - slotPos.y;
+        } else if (hit.zone === 'waste') {
+            drag.cards = [hit.card];
+            const slotPos = getWastePos();
+            drag.originPos = slotPos;
+            drag.offsetX = coords.x - slotPos.x;
+            drag.offsetY = coords.y - slotPos.y;
+        } else if (hit.zone === 'foundation') {
+            drag.cards = [hit.card];
+            const slotPos = getFoundationPos(hit.colIndex);
+            drag.originPos = slotPos;
+            drag.offsetX = coords.x - slotPos.x;
+            drag.offsetY = coords.y - slotPos.y;
+        }
+    }
+
+    function handlePointerMove(e) {
+        if (!drag.pending && !drag.active) return;
+        const coords = getCanvasCoords(e);
+        drag.currentX = coords.x;
+        drag.currentY = coords.y;
+
+        // 移動距離がしきい値を超えたらドラッグ開始
+        if (drag.pending) {
+            const moveDist = Math.hypot(coords.x - pointerDownPos.x, coords.y - pointerDownPos.y);
+            if (moveDist > DRAG_THRESHOLD) {
+                drag.active = true;
+                drag.pending = false;
+            }
+        }
+
+        if (drag.active) {
+            draw();
+        }
+    }
+
+    function handlePointerUp(e) {
+        const coords = getCanvasCoords(e);
+
+        // ドラッグ移動中だった場合
+        if (drag.active) {
+            const currentPos = {
+                x: drag.currentX - drag.offsetX,
+                y: drag.currentY - drag.offsetY
+            };
+
+            const dropTarget = getDropTarget(drag.currentX, drag.currentY);
+            let validDrop = false;
+
+            if (dropTarget && drag.cards.length > 0) {
+                const firstCard = drag.cards[0];
+                if (dropTarget.zone === 'foundation' && drag.cards.length === 1) {
+                    validDrop = canMoveToFoundation(firstCard, dropTarget.colIndex);
+                } else if (dropTarget.zone === 'tableau') {
+                    validDrop = canMoveToTableau(firstCard, dropTarget.colIndex);
+                }
+            }
+
+            const source = drag.source;
+            const cards = drag.cards;
+            const originPos = drag.originPos;
+
+            drag.active = false;
+            drag.pending = false;
+            drag.cards = [];
+            drag.source = null;
+
+            if (validDrop && dropTarget) {
+                executeAnimatedMove(source, dropTarget, cards, currentPos);
+            } else {
+                // 元の位置へスナップバックアニメーション
+                isInteractionLocked = true;
+                returningState = { active: true, source: source, count: cards.length };
+                const returnSpacing = (source && source.zone === 'tableau')
+                    ? (currentTableauOverlaps[source.colIndex] || getColumnOverlapY(tableau[source.colIndex]))
+                    : layout.tableauCardOverlapY;
+                createCardAnimation(cards, currentPos, originPos, 180, {
+                    verticalSpacing: returnSpacing,
+                    onComplete: () => {
+                        returningState = { active: false, source: null, count: 0 };
+                        isInteractionLocked = false;
+                        draw();
+                    }
+                });
+            }
+            return;
+        }
+
+        // ドラッグせずにタップ/クリック完了した場合（ダブルタップ/クリック検出）
+        if (drag.pending && drag.source) {
+            const targetHit = drag.source;
+            drag.pending = false;
+            drag.cards = [];
+            drag.source = null;
+
+            const now = Date.now();
+            const distFromLastTap = Math.hypot(coords.x - lastTapPos.x, coords.y - lastTapPos.y);
+            const isSameTarget = lastTapTarget &&
+                lastTapTarget.zone === targetHit.zone &&
+                lastTapTarget.colIndex === targetHit.colIndex &&
+                lastTapTarget.cardIndex === targetHit.cardIndex;
+
+            if (isSameTarget && (now - lastTapTime) < DOUBLE_CLICK_THRESHOLD && distFromLastTap < 25) {
+                // ダブルタップ/クリック成立 -> オートムーブ
+                lastTapTime = 0;
+                lastTapTarget = null;
+                if (targetHit.card && targetHit.card.faceUp) {
+                    tryAutoMoveCard(targetHit.card, targetHit);
+                }
+            } else {
+                // 1回目のタップ/クリックを記録
+                lastTapTime = now;
+                lastTapTarget = targetHit;
+                lastTapPos = { x: coords.x, y: coords.y };
+            }
+        } else {
+            drag.pending = false;
+            drag.active = false;
+        }
+    }
+
+    // PCネイティブ double-click イベント
+    function handleCanvasDblClick(e) {
+        if (isGameWon || isInteractionLocked) return;
+        const coords = getCanvasCoords(e);
+        const hit = getHitElement(coords.x, coords.y);
+        if (hit && hit.card && hit.card.faceUp) {
+            drag.active = false;
+            drag.pending = false;
+            drag.cards = [];
+            drag.source = null;
+            tryAutoMoveCard(hit.card, hit);
+        }
+    }
+
+    // イベントリスナーの登録
+    canvas.addEventListener('mousedown', handlePointerDown);
+    window.addEventListener('mousemove', handlePointerMove);
+    window.addEventListener('mouseup', handlePointerUp);
+    canvas.addEventListener('dblclick', handleCanvasDblClick);
+
+    canvas.addEventListener('touchstart', (e) => {
+        if (e.touches.length > 1) return;
+        handlePointerDown(e);
+    }, { passive: false });
+
+    window.addEventListener('touchmove', (e) => {
+        if (drag.active || drag.pending) {
+            e.preventDefault();
+            handlePointerMove(e);
+        }
+    }, { passive: false });
+
+    window.addEventListener('touchend', handlePointerUp);
+
+    window.addEventListener('resize', () => {
+        updateLayout();
+        draw();
+        fitVictoryTitle();
+    });
+
+    // コントロールボタン
+    draw1Btn.addEventListener('click', () => {
+        if (drawCount === 1) return;
+        drawCount = 1;
+        draw1Btn.className = 'px-2.5 py-1 text-xs font-semibold rounded-lg transition-all duration-200 bg-amber-500 text-black shadow-md font-sans';
+        draw3Btn.className = 'px-2.5 py-1 text-xs font-semibold rounded-lg transition-all duration-200 text-amber-200/70 hover:text-white';
+        showToast('1枚ドローに変更しました');
+        draw();
+    });
+
+    draw3Btn.addEventListener('click', () => {
+        if (drawCount === 3) return;
+        drawCount = 3;
+        draw3Btn.className = 'px-2.5 py-1 text-xs font-semibold rounded-lg transition-all duration-200 bg-amber-500 text-black shadow-md font-sans';
+        draw1Btn.className = 'px-2.5 py-1 text-xs font-semibold rounded-lg transition-all duration-200 text-amber-200/70 hover:text-white';
+        showToast('3枚ドローに変更しました');
+        draw();
+    });
+
+    undoBtn.addEventListener('click', undo);
+
+    restartBtn.addEventListener('click', () => {
+        startNewGame(initialDeckSeed);
+        showToast('リスタートしました');
+    });
+
+    autoCompleteBtn.addEventListener('click', triggerAutoComplete);
+
+    newGameBtn.addEventListener('click', () => {
+        startNewGame();
+        showToast('新しいゲームを開始しました');
+    });
+
+    modalCloseBtn.addEventListener('click', () => {
+        victoryModal.classList.add('hidden');
+    });
+
+    modalNewGameBtn.addEventListener('click', () => {
+        startNewGame();
+    });
+
+    // 初期起動
+    window.onload = function () {
+        updateLayout();
+        startNewGame();
+    };
+
+})();
