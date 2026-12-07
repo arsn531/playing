@@ -84,6 +84,7 @@
     let recycleCount = 0;
     let isGameWon = false;
     let isAutoCompleting = false;
+    let autoCompleteTimerId = null;
     let celebrationParticles = [];
     let confettiAnimId = null;
 
@@ -153,6 +154,9 @@
     const DOUBLE_CLICK_THRESHOLD = 360;
     const DRAG_THRESHOLD = 7;
     let pointerDownPos = { x: 0, y: 0 };
+
+    // font
+    const fontType = 'Zen Kaku Gothic New';
 
     // カードクラス
     class Card {
@@ -583,7 +587,7 @@
         const boardW = Math.min(w, layout.maxBoardWidth);
         const boardOffsetX = (w - boardW) / 2;
         const innerPadding = Math.max(10, boardW * 0.025);
-        const availableW = boardW - innerPadding * 2; 2;
+        const availableW = boardW - innerPadding * 2;
         let cardW = Math.floor((availableW - (cols - 1) * 8) / cols);
         cardW = Math.min(cardW, 110);
         cardW = Math.max(cardW, 40);
@@ -633,6 +637,10 @@
         activeAnimations = [];
         drag.active = false;
         isInteractionLocked = false;
+        if (autoCompleteTimerId) {
+            clearTimeout(autoCompleteTimerId);
+            autoCompleteTimerId = null;
+        }
         isAutoCompleting = false;
         historyStack = [];
         score = 0;
@@ -702,15 +710,18 @@
             if (waste.length === 0) return;
 
             recycleCount++;
-            if (drawCount === 1) {
-                updateScore(SCORE_RECYCLE_PENALTY_DRAW1);
-                //showToast('山札補充 (-100点)');
-            } else {
-                if (recycleCount >= 3) {
-                    updateScore(SCORE_RECYCLE_PENALTY_DRAW3);
-                    //showToast('山札補充 (-20点)');
+            // 自動回収中は減点しない
+            if (!isAutoCompleting) {
+                if (drawCount === 1) {
+                    updateScore(SCORE_RECYCLE_PENALTY_DRAW1);
+                    //showToast('山札補充 (-100点)');
                 } else {
-                    //showToast('山札を補充しました');
+                    if (recycleCount >= 3) {
+                        updateScore(SCORE_RECYCLE_PENALTY_DRAW3);
+                        //showToast('山札補充 (-20点)');
+                    } else {
+                        //showToast('山札を補充しました');
+                    }
                 }
             }
 
@@ -897,24 +908,28 @@
     function triggerAutoComplete() {
         if (isAutoCompleting || isInteractionLocked) return;
         isAutoCompleting = true;
-        autoCompleteBtn.classList.add('hidden');
+        //autoCompleteBtn.classList.add('hidden');
         showToast('自動回収中...');
 
         let stuckCounter = 0;
+        let recyclesWithoutMove = 0;
 
         function step() {
-            if (isGameWon) {
+            autoCompleteTimerId = null;
+
+            if (isGameWon || !isAutoCompleting) {
                 isAutoCompleting = false;
                 return;
             }
 
             // アニメーション完了待ち（ロック中・アニメーション中は待機して再チェック）
             if (isInteractionLocked || activeAnimations.length > 0) {
-                setTimeout(step, 50);
+                autoCompleteTimerId = setTimeout(step, 50);
                 return;
             }
 
             let found = false;
+            let movedToFoundation = false;
 
             // 1. 捨て札(Waste)から組札へ移動可能かチェック
             if (waste.length > 0) {
@@ -927,6 +942,7 @@
                             [wasteTop]
                         );
                         found = true;
+                        movedToFoundation = true;
                         break;
                     }
                 }
@@ -947,6 +963,7 @@
                                 [topCard]
                             );
                             found = true;
+                            movedToFoundation = true;
                             break;
                         }
                     }
@@ -956,17 +973,31 @@
 
             // 3. 場札/捨て札から直接移せないが、山札(Stock)に残っている場合は1枚めくって継続
             if (!found && (stock.length > 0 || waste.length > 0)) {
+                const isRecycling = (stock.length === 0 && waste.length > 0);
+                if (isRecycling) {
+                    recyclesWithoutMove++;
+                    // 3ドローで1周めくっても組札へ移せないカードが埋もれている場合は1ドローへ切り替えて回収
+                    if (drawCount === 3 && recyclesWithoutMove >= 2) {
+                        drawCount = 1;
+                        draw1Btn.className = 'px-2.5 py-1 text-xs font-semibold rounded-lg transition-all duration-200 bg-amber-500 text-black shadow-md font-sans';
+                        draw3Btn.className = 'px-2.5 py-1 text-xs font-semibold rounded-lg transition-all duration-200 text-amber-200/70 hover:text-white';
+                        recyclesWithoutMove = 0;
+                    }
+                }
                 handleStockClick();
                 found = true;
             }
 
             if (found) {
                 stuckCounter = 0;
-                setTimeout(step, 120);
+                if (movedToFoundation) {
+                    recyclesWithoutMove = 0;
+                }
+                autoCompleteTimerId = setTimeout(step, 120);
             } else if (!isGameWon && stuckCounter < 5) {
                 // 状態反映のラグ対策として数回リトライ
                 stuckCounter++;
-                setTimeout(step, 100);
+                autoCompleteTimerId = setTimeout(step, 100);
             } else {
                 isAutoCompleting = false;
             }
@@ -1177,7 +1208,7 @@
         ctx.fillStyle = textColor;
 
         const fontSize = Math.max(9, Math.round(w * 0.19));
-        ctx.font = `bold ${fontSize}px sans-serif`;
+        ctx.font = `bold ${fontSize}px ${fontType}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
 
@@ -1188,15 +1219,15 @@
         ctx.fillText(card.rank.label, ccX, pad, ccW);
 
         const miniSuitSize = Math.max(9, Math.round(w * 0.16));
-        ctx.font = `${miniSuitSize}px sans-serif`;
+        ctx.font = `${miniSuitSize}px ${fontType}`;
         ctx.fillText(card.suit.symbol, ccX, ccY, ccW);
 
         ctx.save();
         ctx.translate(w, h);
         ctx.rotate(Math.PI);
-        ctx.font = `bold ${fontSize}px sans-serif`;
+        ctx.font = `bold ${fontSize}px ${fontType}`;
         ctx.fillText(card.rank.label, ccX, pad);
-        ctx.font = `${miniSuitSize}px sans-serif`;
+        ctx.font = `${miniSuitSize}px ${fontType}`;
         ctx.fillText(card.suit.symbol, ccX, ccY, ccW);
         ctx.restore();
 
@@ -1204,7 +1235,7 @@
             drawCourtCardIllustration(card, w, h);
         } else {
             const centerSize = Math.max(16, Math.round(w * 0.38));
-            ctx.font = `${centerSize}px sans-serif`;
+            ctx.font = `${centerSize}px ${fontType}`;
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.fillText(card.suit.symbol, w / 2, h / 2);
@@ -1249,7 +1280,7 @@
 
         // 2. 背景の透かしスート（上下対称）
         ctx.fillStyle = isRed ? 'rgba(220, 38, 38, 0.12)' : 'rgba(15, 23, 42, 0.10)';
-        ctx.font = `${Math.round(frameW * 0.42)}px sans-serif`;
+        ctx.font = `${Math.round(frameW * 0.42)}px ${fontType}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(card.suit.symbol, cx, frameY + frameH * 0.26);
@@ -1333,7 +1364,7 @@
 
             // 中央の大きなスート宝石
             ctx.fillStyle = mainColor;
-            ctx.font = `${Math.round(iconScale * 0.28)}px sans-serif`;
+            ctx.font = `${Math.round(iconScale * 0.28)}px ${fontType}`;
             ctx.fillText(card.suit.symbol, cx, cy + th * 0.05);
 
         } else if (card.rank.label === 'J') {
@@ -1371,7 +1402,7 @@
 
             // 盾の中央に白抜きのスートマーク
             ctx.fillStyle = '#ffffff';
-            ctx.font = `${Math.round(sw * 0.52)}px sans-serif`;
+            ctx.font = `${Math.round(sw * 0.52)}px ${fontType}`;
             ctx.fillText(card.suit.symbol, cx, cy);
         }
 
@@ -1393,10 +1424,10 @@
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             if (icon) {
-                ctx.font = `${Math.round(w * 0.35)}px sans-serif`;
+                ctx.font = `${Math.round(w * 0.35)}px ${fontType}`;
                 ctx.fillText(icon, x + w / 2, y + h / 2);
             } else if (label) {
-                ctx.font = `bold ${Math.round(w * 0.24)}px sans-serif`;
+                ctx.font = `bold ${Math.round(w * 0.24)}px ${fontType}`;
                 ctx.fillText(label, x + w / 2, y + h / 2);
             }
         }
@@ -1583,6 +1614,7 @@
         const now = performance.now();
         for (let a = activeAnimations.length - 1; a >= 0; a--) {
             const anim = activeAnimations[a];
+            if (!anim) continue;
             if (now < anim.startTime) continue;
 
             const elapsed = now - anim.startTime;
@@ -1605,8 +1637,9 @@
             }
 
             if (progress >= 1) {
+                const onComplete = anim.onComplete;
                 activeAnimations.splice(a, 1);
-                if (anim.onComplete) anim.onComplete();
+                if (onComplete) onComplete();
             }
         }
 

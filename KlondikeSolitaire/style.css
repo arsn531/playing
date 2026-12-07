@@ -5,7 +5,7 @@ html {
 
 /* カジノフェルト調の背景とカスタムスクロール無効化 */
 body {
-    font-family: 'Inter', sans-serif;
+    font-family: 'Zen Kaku Gothic New', sans-serif;
     user-select: none;
     -webkit-user-select: none;
     touch-action: none;
