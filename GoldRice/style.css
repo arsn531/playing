@@ -1,0 +1,207 @@
+* {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+html,
+body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+    font-family: 'Noto Sans JP', sans-serif;
+    background-color: #1c1917;
+    color: #fef3c7;
+}
+
+.hub-viewport {
+    height: 100vh;
+    height: 100dvh;
+}
+
+.safe-pb {
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.font-mincho {
+    font-family: 'Zen Old Mincho', serif;
+}
+
+canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    pointer-events: auto;
+}
+
+/* オーバーレイの厳密な表示・非表示制御（透明レイヤーによるクリック遮断を完全防止） */
+.app-overlay {
+    display: none !important;
+    pointer-events: none !important;
+    visibility: hidden !important;
+}
+
+.app-overlay.is-open {
+    display: flex !important;
+    pointer-events: auto !important;
+    visibility: visible !important;
+}
+
+/* カスタムスクロールバー */
+::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+::-webkit-scrollbar-track {
+    background: rgba(28, 25, 23, 0.6);
+}
+
+::-webkit-scrollbar-thumb {
+    background: #b45309;
+    border-radius: 3px;
+}
+
+/* 設定モーダル専用3層レイアウト＆和風ゴールド調カスタムスクロールバー */
+.settings-card {
+    border-radius: 22px;
+    max-height: min(88vh, 88dvh);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.settings-header,
+.settings-footer {
+    flex-shrink: 0;
+}
+
+.settings-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(212, 175, 55, 0.55) rgba(15, 23, 42, 0.45);
+}
+
+.settings-body::-webkit-scrollbar {
+    width: 7px;
+}
+
+.settings-body::-webkit-scrollbar-track {
+    background: rgba(15, 23, 42, 0.45);
+    border-radius: 999px;
+    margin: 4px 0;
+}
+
+.settings-body::-webkit-scrollbar-thumb {
+    background: linear-gradient(180deg, rgba(212, 175, 55, 0.55), rgba(245, 158, 11, 0.75));
+    border-radius: 999px;
+    border: 1px solid rgba(28, 25, 23, 0.35);
+}
+
+.settings-body::-webkit-scrollbar-thumb:hover {
+    background: linear-gradient(180deg, rgba(234, 179, 8, 0.8), rgba(251, 191, 36, 0.95));
+}
+
+@keyframes pulseGlow {
+
+    0%,
+    100% {
+        box-shadow: 0 0 12px rgba(245, 158, 11, 0.4);
+    }
+
+    50% {
+        box-shadow: 0 0 24px rgba(245, 158, 11, 0.85);
+    }
+}
+
+.glow-btn {
+    animation: pulseGlow 2.2s infinite;
+}
+
+/* 動作抑制モード時のUIトランジション・ブラー・アニメーション削減 */
+body.reduce-motion .glow-btn {
+    animation: none !important;
+    box-shadow: 0 0 8px rgba(245, 158, 11, 0.35) !important;
+}
+
+body.reduce-motion * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+
+/* 収穫中HUD＆農園強化ヘッダーの高さ固定・桁数変動による高さブレ防止 */
+.hud-fixed-bar {
+    height: 82px;
+    overflow: hidden;
+}
+
+.hub-fixed-header {
+    height: 88px;
+    overflow: hidden;
+}
+
+@media (min-width: 768px) {
+    .hud-fixed-bar {
+        height: 92px;
+    }
+
+    .hub-fixed-header {
+        height: 62px;
+    }
+}
+
+/* カスタムレンジスライダー */
+input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    background: transparent;
+    cursor: pointer;
+}
+
+input[type="range"]::-webkit-slider-runnable-track {
+    height: 8px;
+    border-radius: 999px;
+    background: #292524;
+    border: 1px solid #44403c;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    margin-top: -5px;
+    background-color: #f59e0b;
+    height: 16px;
+    width: 16px;
+    border-radius: 50%;
+    border: 2px solid #fef3c7;
+}
+
+/* userCustom */
+/* 誤操作ロックインジケーターの非表示 */
+#resultLockIndicator {
+    display: none;
+}
+
+/* 数量高さをなしに */
+#hudMoney,
+#hudSeeds,
+#hubMoney,
+#hubSeeds,
+#hudTimer {
+    line-height: 1;
+}
+
+/* フォント調整 */
+.truncate {
+    font-size: 90%;
+}

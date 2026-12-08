@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>黄金の稲穂：収穫インクリメンタル</title>
+  <!-- Tailwind CSS -->
+  <link href="tailwind.css" rel="stylesheet">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@100..900&family=Zen+Old+Mincho:wght@700;900&display=swap" rel="stylesheet">
+  <!-- customCSS -->
+  <link href="style.css" rel="stylesheet">
+</head>
+<body class="w-full relative overflow-hidden">
+
+  <!-- メインゲーム描画用Canvas (全画面・常時クリック/タップ可能) -->
+  <canvas id="gameCanvas" class="fixed inset-0 z-0"></canvas>
+
+  <!-- 実績解除トースト通知 -->
+  <div id="achievementToast" class="fixed bottom-4 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300 translate-y-4">
+    <div class="bg-stone-900/95 border-2 border-amber-400 rounded-2xl px-4 py-2.5 shadow-2xl flex items-center gap-3 min-w-[260px] max-w-[92vw]">
+      <span id="toastAchIcon" class="text-2xl shrink-0">🏆</span>
+      <div class="min-w-0">
+        <div class="text-[10px] font-black text-amber-400 tracking-wider">実績解除！ (+2% 売値永続)</div>
+        <div id="toastAchTitle" class="text-xs sm:text-sm font-bold text-white truncate">実績名</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 上部HUD (外枠はpointer-events-noneでCanvas操作を妨げない) -->
+  <div id="topHud" class="fixed top-0 left-0 right-0 z-10 pointer-events-none p-2 sm:p-4 flex flex-col gap-2">
+    <div class="hud-fixed-bar max-w-6xl w-full mx-auto grid grid-cols-[1fr_auto] items-center gap-x-2 gap-y-1.5 bg-stone-900/90 backdrop-blur-md border border-amber-500/40 rounded-2xl px-3 py-1.5 sm:px-5 sm:py-2 shadow-xl pointer-events-auto">
+      
+      <!-- 所持金 & 稲魂 (桁数が増えても折り返さない) -->
+      <div class="flex items-center gap-2.5 sm:gap-4 min-w-0 h-8 md:h-10">
+        <div class="min-w-[82px] sm:min-w-[115px] max-w-[180px] overflow-hidden">
+          <div class="text-[9px] sm:text-[11px] text-amber-300/80 font-bold tracking-wider leading-none whitespace-nowrap">米資金</div>
+          <div id="hudMoney" class="text-sm sm:text-xl font-black text-amber-400 tabular-nums whitespace-nowrap overflow-hidden text-ellipsis leading-tight mt-0.5">0 円</div>
+        </div>
+        <div id="hudPrestigeBox" class="hidden border-l border-stone-700 pl-2.5 sm:pl-3.5 min-w-[64px] sm:min-w-[88px] max-w-[140px] overflow-hidden">
+          <div class="text-[9px] sm:text-[11px] text-emerald-300/80 font-bold tracking-wider leading-none whitespace-nowrap">稲魂</div>
+          <div id="hudSeeds" class="text-xs sm:text-lg font-black text-emerald-400 tabular-nums whitespace-nowrap overflow-hidden text-ellipsis leading-tight mt-0.5">0 魂</div>
+        </div>
+      </div>
+
+      <!-- 現在の稲ステータス (スマホ・PC関係なく常に2段目全幅で表示) -->
+      <div class="col-span-2 order-3 flex items-center justify-between bg-stone-950/80 border border-amber-600/30 rounded-xl px-2.5 sm:px-4 py-1 h-8 md:h-9 min-w-0 overflow-hidden">
+        <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
+          <span id="hudRiceName" class="font-mincho font-extrabold text-xs sm:text-base text-amber-100 whitespace-nowrap overflow-hidden text-ellipsis">くず米</span>
+          <span id="hudRiceGrade" class="shrink-0 px-1.5 py-0.5 text-[10px] sm:text-xs font-black rounded bg-amber-500 text-stone-950 whitespace-nowrap leading-none">G1</span>
+        </div>
+        <div class="text-[10px] sm:text-sm text-stone-300 flex items-center gap-2 sm:gap-4 ml-2 shrink-0 whitespace-nowrap tabular-nums">
+          <span>体力:<strong id="hudRiceHp" class="text-rose-400 ml-0.5">5</strong></span>
+          <span>売値:<strong id="hudRiceVal" class="text-amber-300 ml-0.5">10円</strong></span>
+        </div>
+      </div>
+
+      <!-- タイマー表示 & アクションボタン群 -->
+      <div class="order-2 flex items-center justify-end gap-1.5 sm:gap-2.5 shrink-0 h-8 md:h-10">
+        <div class="text-right min-w-[58px] sm:min-w-[74px]">
+          <div class="text-[9px] sm:text-[10px] text-stone-400 font-bold leading-none whitespace-nowrap">残り時間</div>
+          <div id="hudTimer" class="text-base sm:text-2xl font-black text-white tabular-nums tracking-tight whitespace-nowrap leading-tight">10.0<span class="text-[10px] sm:text-xs ml-0.5">秒</span></div>
+        </div>
+        <button id="btnOpenHubTop" type="button" class="hidden bg-amber-600 hover:bg-amber-500 active:scale-95 text-stone-950 font-black text-xs px-2.5 h-8 sm:h-9 rounded-xl shadow transition cursor-pointer whitespace-nowrap shrink-0">
+          強化
+        </button>
+        <button id="btnOpenSettingsTop" type="button" title="設定" class="bg-stone-800 hover:bg-stone-700 active:scale-95 border border-stone-600 text-stone-200 font-bold text-xs px-2.5 h-8 sm:h-9 rounded-xl shadow transition cursor-pointer flex items-center gap-1 whitespace-nowrap shrink-0">
+          <span>⚙️</span>
+          <span class="hidden sm:inline">設定</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- 攻撃ゲージ & DPSサマリーバー (pointer-events-noneでCanvasクリックを透過) -->
+    <div id="actionBar" class="max-w-xl w-full mx-auto bg-stone-900/85 backdrop-blur border border-stone-700/80 rounded-xl px-4 py-2 flex items-center justify-between gap-4 shadow-lg pointer-events-none">
+      <div class="flex-1">
+        <div class="flex justify-between text-xs mb-1">
+          <span class="text-amber-200 font-bold">自動鎌スイング</span>
+          <span id="hudAttackInfo" class="text-stone-300 tabular-nums">1ダメ×1株 / 3.00秒</span>
+        </div>
+        <div class="w-full h-2.5 bg-stone-800 rounded-full overflow-hidden border border-stone-700">
+          <div id="swingProgressBar" class="h-full bg-gradient-to-r from-amber-500 to-yellow-300 w-0 transition-none"></div>
+        </div>
+      </div>
+      <div class="text-right shrink-0">
+        <div class="text-[10px] text-stone-400">クリック/なぞり</div>
+        <div id="hudClickInfo" class="text-xs font-bold text-amber-400">+0.30秒短縮</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- タイトル / スタート待機オーバーレイ -->
+  <div id="startOverlay" class="app-overlay is-open fixed inset-0 z-30 items-center justify-center bg-stone-950/70 backdrop-blur-sm p-4">
+    <div class="max-w-lg w-full bg-stone-900/95 border-2 border-amber-500/60 rounded-3xl p-6 sm:p-8 text-center shadow-2xl relative pointer-events-auto">
+      <button id="btnOpenSettingsStart" type="button" title="設定" class="absolute top-4 right-4 bg-stone-800 hover:bg-stone-700 border border-stone-600 text-stone-200 text-xs font-bold px-3 py-1.5 rounded-xl transition cursor-pointer">
+        ⚙️ 設定
+      </button>
+      <div class="inline-block px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 text-xs font-bold mb-3">
+        時間制限・稲刈りインクリメンタル
+      </div>
+      <h1 class="font-mincho text-3xl sm:text-4xl font-extrabold text-transparent bg-clip-text bg-gradient-to-b from-amber-200 via-amber-400 to-amber-600 mb-3">
+        黄金の稲穂
+      </h1>
+      <p class="text-stone-300 text-sm sm:text-base leading-relaxed mb-6">
+        制限時間内に稲を刈り取り、資金を稼ごう！<br>
+        <span class="text-amber-300 font-bold">グレード</span>を上げて売値を高め、最高グレード到達で<span class="text-emerald-300 font-bold">上位の稲</span>へ進化！
+      </p>
+      <div class="flex flex-col sm:flex-row gap-3 justify-center">
+        <button id="btnStartRun" type="button" class="glow-btn flex-1 bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 active:scale-95 text-stone-950 font-black text-lg py-3.5 px-6 rounded-2xl shadow-lg transition cursor-pointer">
+          収穫を始める
+        </button>
+        <button id="btnGoSkillTreeFromStart" type="button" class="bg-stone-800 hover:bg-stone-700 border border-amber-500/40 text-amber-300 font-bold text-base py-3.5 px-5 rounded-2xl transition cursor-pointer">
+          農園強化・実績
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- リザルト画面 (時間切れ時・誤操作防止ロック付き) -->
+  <div id="resultModal" class="app-overlay fixed inset-0 z-30 items-center justify-center bg-stone-950/75 backdrop-blur-sm p-4">
+    <div id="resultModalCard" class="max-w-md w-full bg-stone-900 border-2 border-amber-500/60 rounded-3xl p-6 text-center shadow-2xl transform transition-all pointer-events-auto">
+      <div class="text-amber-400 font-bold text-sm tracking-widest mb-1">TIME UP!</div>
+      <h2 class="font-mincho text-2xl sm:text-3xl font-extrabold text-white mb-5">収穫リザルト</h2>
+
+      <div class="bg-stone-950/80 border border-stone-800 rounded-2xl p-4 mb-5 space-y-3 text-left">
+        <div class="flex justify-between items-center border-b border-stone-800 pb-2">
+          <span class="text-stone-400 text-sm">刈り取った稲の数</span>
+          <span id="resHarvestCount" class="text-lg font-black text-white tabular-nums">0 株</span>
+        </div>
+        <div class="flex justify-between items-center border-b border-stone-800 pb-2">
+          <span class="text-stone-400 text-sm">今回の獲得資金</span>
+          <span id="resEarnedMoney" class="text-xl font-black text-amber-400 tabular-nums">+0 円</span>
+        </div>
+        <div class="flex justify-between items-center">
+          <span class="text-stone-400 text-sm">現在の稲品種</span>
+          <span id="resRiceTier" class="text-sm font-bold text-emerald-300">くず米 (グレード 1)</span>
+        </div>
+      </div>
+
+      <!-- 誤操作防止ロックゲージ＆インジケーター -->
+      <div id="resultLockIndicator" class="mb-4 transition-opacity duration-200">
+        <div class="flex items-center justify-between text-[11px] text-amber-300/90 font-bold mb-1 px-1">
+          <span>誤操作防止ロック中（結果を確認中...）</span>
+          <span id="resultLockCountdown" class="tabular-nums">0.7秒</span>
+        </div>
+        <div class="w-full h-1.5 bg-stone-800 rounded-full overflow-hidden border border-stone-700/80">
+          <div id="resultLockBar" class="h-full bg-gradient-to-r from-amber-500 to-yellow-300 w-0"></div>
+        </div>
+      </div>
+
+      <div class="flex flex-col gap-3">
+        <button id="btnOpenSkillTree" type="button" disabled class="glow-btn w-full bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 active:scale-95 disabled:opacity-45 disabled:pointer-events-none text-stone-950 font-black text-base sm:text-lg py-3.5 px-6 rounded-2xl shadow-lg transition cursor-pointer">
+          農園強化
+        </button>
+        <button id="btnRetryImmediate" type="button" disabled class="w-full bg-stone-800 hover:bg-stone-700 active:scale-95 disabled:opacity-45 disabled:pointer-events-none text-stone-200 font-bold text-sm py-3 px-6 rounded-xl border border-stone-700 transition cursor-pointer">
+          次の収穫へ
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- スキルツリー＆品種改良＆プレステージ＆実績画面 (拠点ハブ) -->
+  <div id="hubModal" class="app-overlay fixed inset-0 z-40 flex-col hub-viewport bg-stone-950/95 backdrop-blur-md overflow-hidden">
+    <!-- ハブ上部ヘッダー (高さ完全固定・リソース桁数による伸縮なし) -->
+    <div class="hub-fixed-header bg-stone-900 border-b border-amber-500/30 px-2.5 sm:px-4 py-1.5 md:py-0 grid grid-cols-[1fr_auto] md:grid-cols-[auto_1fr_auto] items-center gap-x-2 gap-y-1 shrink-0 z-20">
+      <div class="flex items-center gap-1.5 sm:gap-2.5 min-w-0 h-9 md:h-auto">
+        <h2 class="hidden sm:block font-mincho text-base sm:text-xl font-extrabold text-amber-300 shrink-0 whitespace-nowrap">農園強化</h2>
+        <div class="flex gap-1 bg-stone-950 p-0.5 sm:p-1 rounded-xl border border-stone-800 shrink-0">
+          <button id="tabSkillTree" type="button" class="px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-bold bg-amber-500 text-stone-950 transition cursor-pointer whitespace-nowrap">
+            スキル
+          </button>
+          <button id="tabPrestige" type="button" class="px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-bold text-stone-300 hover:text-white transition cursor-pointer whitespace-nowrap">
+            転生
+          </button>
+          <button id="tabAchievements" type="button" class="px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-bold text-stone-300 hover:text-white transition cursor-pointer whitespace-nowrap">
+            実績 <span id="tabAchBadge" class="text-[10px] opacity-85">0/50</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 所持米資金 & 所持稲魂 (モバイルは2段目左・PCは中央右寄せ固定枠) -->
+      <div class="col-span-1 md:col-span-1 order-3 md:order-2 flex items-center md:justify-end gap-2 sm:gap-3 min-w-0 h-8 md:h-auto overflow-hidden">
+        <div class="text-left md:text-right min-w-[78px] sm:min-w-[115px] max-w-[160px] overflow-hidden">
+          <div class="text-[9px] sm:text-[10px] text-stone-400 leading-none whitespace-nowrap">所持米資金</div>
+          <div id="hubMoney" class="text-xs sm:text-lg font-black text-amber-400 tabular-nums whitespace-nowrap overflow-hidden text-ellipsis leading-tight mt-0.5">0 円</div>
+        </div>
+        <div id="hubSeedDisplay" class="hidden text-left md:text-right border-l border-stone-700 pl-2 sm:pl-3 min-w-[62px] sm:min-w-[90px] max-w-[130px] overflow-hidden">
+          <div class="text-[9px] sm:text-[10px] text-emerald-400 leading-none whitespace-nowrap">所持稲魂</div>
+          <div id="hubSeeds" class="text-xs sm:text-lg font-black text-emerald-400 tabular-nums whitespace-nowrap overflow-hidden text-ellipsis leading-tight mt-0.5">0 魂</div>
+        </div>
+      </div>
+
+      <!-- 設定 & 次の収穫ボタン -->
+      <div class="order-2 md:order-3 flex items-center justify-end gap-1.5 sm:gap-2.5 shrink-0 h-9 md:h-auto">
+        <button id="btnOpenSettingsHub" type="button" title="設定" class="bg-stone-800 hover:bg-stone-700 active:scale-95 border border-stone-600 text-stone-200 font-bold text-xs px-2.5 h-8 sm:h-9 rounded-xl transition cursor-pointer flex items-center gap-1 whitespace-nowrap shrink-0">
+          <span>⚙️</span>
+          <span class="hidden md:inline">設定</span>
+        </button>
+        <button id="btnStartNextRun" type="button" class="glow-btn bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 active:scale-95 text-stone-950 font-black text-xs sm:text-sm px-3 sm:px-4 h-8 sm:h-9 rounded-xl shadow-lg transition cursor-pointer whitespace-nowrap shrink-0 flex items-center">
+          次の収穫へ！
+        </button>
+      </div>
+    </div>
+
+    <!-- 現在の稲品種ステータスバー（ハブ内常時表示・高さ固定） -->
+    <div class="bg-stone-900/70 border-b border-stone-800 px-3 sm:px-4 h-8 sm:h-9 flex items-center justify-between gap-2 text-[11px] sm:text-sm shrink-0 z-20 overflow-hidden">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="hidden sm:inline text-stone-400 whitespace-nowrap">現在の栽培品種:</span>
+        <span id="hubRiceName" class="font-mincho font-bold text-amber-200 text-xs sm:text-sm whitespace-nowrap overflow-hidden text-ellipsis">くず米</span>
+        <span id="hubRiceGrade" class="shrink-0 px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-300 font-bold text-[10px] sm:text-xs whitespace-nowrap leading-none">グレード 1 / 5</span>
+      </div>
+      <div class="flex items-center gap-2.5 sm:gap-4 text-stone-300 shrink-0 whitespace-nowrap tabular-nums">
+        <span>体力: <strong id="hubRiceHp" class="text-rose-400">5</strong></span>
+        <span>売値: <strong id="hubRiceVal" class="text-amber-300">10 円</strong></span>
+        <span id="bgHarvestIndicator" class="hidden text-emerald-400 font-bold text-[10px] sm:text-xs">🌾自動案山子稼働中</span>
+      </div>
+    </div>
+
+    <!-- タブ1: インタラクティブ・ノードスキルツリー (Canvas描画 + 選択パネル) -->
+    <div id="panelSkillTree" class="flex-1 min-h-0 relative overflow-hidden flex flex-col md:flex-row">
+      <!-- ツリーCanvasエリア -->
+      <div class="flex-1 min-h-0 relative w-full h-full">
+        <canvas id="treeCanvas"></canvas>
+        <!-- 操作ヒント (モバイルでは左上にコンパクト表示して下部カードとの干渉を防止) -->
+        <div class="absolute top-2 left-2 md:top-auto md:bottom-3 md:left-3 bg-stone-900/85 border border-stone-700/80 rounded-lg px-2 py-1 md:px-3 md:py-1.5 text-[10px] md:text-[11px] text-stone-400 pointer-events-none z-10">
+          ドラッグ移動 / ピンチ・ホイール拡大 / タップ選択
+        </div>
+        <!-- ズームコントロール & 中央リセット -->
+        <div class="absolute top-2 right-2 md:top-auto md:bottom-3 md:right-3 flex items-center gap-1 md:gap-1.5 bg-stone-900/90 border border-stone-700 rounded-xl p-1 shadow-lg z-10">
+          <button id="btnZoomOut" type="button" title="縮小" class="w-7 h-7 md:w-8 md:h-8 flex items-center justify-center rounded-lg bg-stone-800 hover:bg-stone-700 active:scale-95 text-stone-200 font-black text-sm md:text-base transition cursor-pointer">
+            －
+          </button>
+          <span id="treeZoomLabel" class="px-1.5 md:px-2 text-[11px] md:text-xs font-bold text-amber-300 tabular-nums min-w-[2.8rem] md:min-w-[3.2rem] text-center">
+            100%
+          </span>
+          <button id="btnZoomIn" type="button" title="拡大" class="w-7 h-7 md:w-8 md:h-8 flex items-center justify-center rounded-lg bg-stone-800 hover:bg-stone-700 active:scale-95 text-stone-200 font-black text-sm md:text-base transition cursor-pointer">
+            ＋
+          </button>
+          <div class="w-px h-4 md:h-5 bg-stone-700 mx-0.5"></div>
+          <button id="btnCenterTree" type="button" class="bg-stone-800 hover:bg-stone-700 active:scale-95 text-stone-200 text-[11px] md:text-xs font-bold px-2 md:px-2.5 h-7 md:h-8 rounded-lg transition cursor-pointer">
+            リセット
+          </button>
+        </div>
+      </div>
+
+      <!-- 選択ノード詳細＆強化サイドバー (767px以下では画面下部に収まるコンパクトパネル化) -->
+      <div class="w-full md:w-80 lg:w-96 max-h-[54%] md:max-h-full bg-stone-900/98 border-t-2 md:border-t-0 md:border-l border-amber-500/40 px-3.5 pt-2.5 md:p-5 safe-pb flex flex-col justify-between shrink-0 z-20 shadow-[0_-8px_24px_rgba(0,0,0,0.65)] md:shadow-none">
+        <!-- スクロール可能な詳細情報エリア -->
+        <div id="nodeDetailContent" class="overflow-y-auto min-h-0 pr-0.5 mb-2 md:mb-4">
+          <div class="mb-1.5 md:mb-2.5">
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <span id="nodeCategoryBadge" class="shrink-0 text-[10px] md:text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                基本強化
+              </span>
+              <span id="nodeLevelText" class="shrink-0 text-xs font-bold text-stone-400 tabular-nums">Lv. 0 / 10</span>
+            </div>
+            <h3 id="nodeTitle" class="font-mincho text-base md:text-lg lg:text-xl font-extrabold text-white leading-snug break-words">ノードを選択</h3>
+          </div>
+
+          <p id="nodeDesc" class="text-[11px] md:text-sm text-stone-300 leading-snug md:leading-relaxed mb-2 md:mb-4 line-clamp-2 md:line-clamp-none">
+            ツリーから強化したいスキルノードを選択してください。
+          </p>
+
+          <div class="bg-stone-950/90 border border-stone-800 rounded-xl px-2.5 py-1.5 md:p-3 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 gap-1 md:gap-2 text-[11px] md:text-sm">
+            <div class="flex justify-between items-center gap-2">
+              <span class="text-stone-400 shrink-0">現在:</span>
+              <span id="nodeCurrentEffect" class="font-bold text-stone-200 truncate text-right">-</span>
+            </div>
+            <div class="flex justify-between items-center gap-2">
+              <span class="text-stone-400 shrink-0">次Lv:</span>
+              <span id="nodeNextEffect" class="font-bold text-emerald-400 truncate text-right">-</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 常に画面内に固定表示される強化ボタン群 (高さ44px以上保証) -->
+        <div class="shrink-0 flex flex-row md:flex-col gap-2">
+          <button id="btnBuyNode" type="button" class="flex-1 min-h-[44px] py-2.5 md:py-3.5 px-3 md:px-4 rounded-xl font-black text-xs sm:text-sm md:text-base transition flex items-center justify-between gap-2 bg-amber-500 hover:bg-amber-400 active:scale-[0.99] text-stone-950 disabled:opacity-40 disabled:pointer-events-none cursor-pointer shadow-md">
+            <span id="btnBuyNodeLabel" class="truncate text-left">強化する</span>
+            <span id="btnBuyNodeCost" class="tabular-nums shrink-0 font-black">10 円</span>
+          </button>
+          <button id="btnBuyMaxNode" type="button" class="shrink-0 md:w-full min-h-[44px] md:min-h-[38px] py-2 px-3 md:px-4 rounded-xl font-bold text-xs transition bg-stone-800 hover:bg-stone-700 active:scale-[0.99] text-amber-300 border border-amber-500/30 disabled:opacity-40 disabled:pointer-events-none cursor-pointer whitespace-nowrap">
+            <span class="md:hidden">最大強化</span>
+            <span class="hidden md:inline">買えるだけ最大強化</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- タブ2: プレステージ (転生・新米の季節) -->
+    <div id="panelPrestige" class="hidden flex-1 min-h-0 overflow-y-auto p-4 sm:p-8 safe-pb">
+      <div class="max-w-3xl mx-auto space-y-6">
+        <div class="bg-gradient-to-br from-stone-900 to-emerald-950/40 border border-emerald-500/40 rounded-3xl p-6 text-center shadow-xl">
+          <div class="inline-block px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 text-xs font-bold mb-2">
+            PRESTIGE SYSTEM
+          </div>
+          <h3 class="font-mincho text-2xl sm:text-3xl font-extrabold text-white mb-2">新米の季節（転生）</h3>
+          <p class="text-xs sm:text-sm text-stone-300 max-w-xl mx-auto mb-5 leading-relaxed">
+            現在の米資金・通常スキル・稲の品種をリセットし、これまでの累計獲得資金に応じた<span class="text-emerald-400 font-bold">「稲魂（いなだま）」</span>を獲得します。<br>
+            稲魂1つにつき<span class="text-amber-300 font-bold">全ての売値と攻撃力が +20%</span> 永続上昇し、さらに専用の転生スキルを解放できます！
+          </p>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-lg mx-auto mb-6">
+            <div class="bg-stone-950/80 border border-stone-800 rounded-2xl p-4">
+              <div class="text-xs text-stone-400 mb-1">現在の所持稲魂</div>
+              <div id="prestigeCurrentSeeds" class="text-2xl font-black text-emerald-400 tabular-nums">0 魂</div>
+              <div id="prestigeCurrentBonus" class="text-xs text-emerald-300/80 mt-1">永続ボーナス: +0%</div>
+            </div>
+            <div class="bg-stone-950/80 border border-emerald-500/40 rounded-2xl p-4">
+              <div class="text-xs text-stone-400 mb-1">今すぐ転生で獲得</div>
+              <div id="prestigePendingSeeds" class="text-2xl font-black text-amber-400 tabular-nums">+0 魂</div>
+              <div id="prestigeRequirementText" class="text-[11px] text-stone-400 mt-1">条件: 所持米資金 1億 円以上</div>
+            </div>
+          </div>
+
+          <button id="btnDoPrestige" type="button" class="bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 disabled:opacity-40 disabled:pointer-events-none text-stone-950 font-black text-base sm:text-lg px-8 py-3.5 rounded-2xl shadow-lg transition cursor-pointer">
+            転生して稲魂を獲得する
+          </button>
+        </div>
+
+        <!-- 転生専用永続アップグレード -->
+        <div>
+          <h4 class="font-mincho text-lg font-bold text-emerald-300 mb-3">稲魂の祝福（転生後も維持される永続強化）</h4>
+          <div id="prestigeUpgradesGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <!-- JSで動的生成 -->
+          </div>
+        </div>
+
+        <!-- セーブデータ管理 -->
+        <div class="pt-6 border-t border-stone-800 flex justify-between items-center text-xs text-stone-500">
+          <span>オートセーブ有効 (ブラウザ保存)</span>
+          <button id="btnHardReset" type="button" class="text-rose-400/80 hover:text-rose-400 underline cursor-pointer">
+            セーブデータを完全初期化
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- タブ3: 実績 (全50種類) -->
+    <div id="panelAchievements" class="hidden flex-1 min-h-0 overflow-y-auto p-4 sm:p-8 safe-pb">
+      <div class="max-w-4xl mx-auto space-y-5">
+        <div class="bg-stone-900 border border-amber-500/40 rounded-3xl p-5 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-lg">
+          <div>
+            <h3 class="font-mincho text-xl sm:text-2xl font-extrabold text-amber-300">農家の功績（全50種類）</h3>
+            <p class="text-xs sm:text-sm text-stone-300 mt-1">
+              実績を1つ解除するごとに、全ての稲の売値が永続的に <span class="text-amber-400 font-bold">+2%</span> 上昇します！
+            </p>
+          </div>
+          <div class="bg-stone-950 border border-amber-500/30 rounded-2xl px-5 py-3 text-center shrink-0">
+            <div class="text-xs text-stone-400">達成率 / 永続ボーナス</div>
+            <div class="text-xl font-black text-amber-400 tabular-nums">
+              <span id="achSummaryCount">0 / 50</span>
+              <span class="text-sm text-emerald-400 ml-2">(+<span id="achSummaryBonus">0</span>%)</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="achievementsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <!-- JSで50種類動的生成 -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 設定モーダル (BGM / 効果音 / FPS制限 / 動作抑制モード) -->
+  <div id="settingsModal" class="app-overlay fixed inset-0 z-50 items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div id="settingsModalContent" class="settings-card max-w-md w-full bg-stone-900 border-2 border-amber-500/60 shadow-2xl pointer-events-auto">
+      <!-- 固定ヘッダー -->
+      <div class="settings-header flex items-center justify-between border-b border-stone-800 px-5 sm:px-6 pt-5 pb-3.5 bg-stone-900/95">
+        <h3 class="font-mincho text-xl font-extrabold text-amber-300 flex items-center gap-2">
+          <span>⚙️</span>
+          <span>ゲーム設定</span>
+        </h3>
+        <button id="btnCloseSettingsTop" type="button" class="w-8 h-8 rounded-full bg-stone-800 hover:bg-stone-700 text-stone-300 font-bold flex items-center justify-center transition cursor-pointer">
+          ✕
+        </button>
+      </div>
+
+      <!-- スクロール可能な本体 -->
+      <div class="settings-body px-5 sm:px-6 py-4 space-y-4 text-sm">
+        <!-- BGM設定セクション -->
+        <div class="bg-stone-950/80 border border-stone-800 rounded-2xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <div class="font-bold text-amber-100">BGM（和風シンセ旋律）</div>
+              <div class="text-[11px] text-stone-400">穏やかな琴・笛風のループ音楽</div>
+            </div>
+            <button id="toggleBgm" type="button" class="w-14 h-7 rounded-full bg-amber-500 p-1 transition flex items-center cursor-pointer">
+              <span id="toggleBgmKnob" class="w-5 h-5 rounded-full bg-stone-950 shadow transform translate-x-7 transition"></span>
+            </button>
+          </div>
+          <div class="flex items-center gap-3">
+            <span class="text-xs text-stone-400 w-10">音量</span>
+            <input id="sliderBgmVol" type="range" min="0" max="100" value="45" class="flex-1">
+            <span id="labelBgmVol" class="text-xs font-bold text-amber-300 w-10 text-right tabular-nums">45%</span>
+          </div>
+        </div>
+
+        <!-- 効果音設定セクション -->
+        <div class="bg-stone-950/80 border border-stone-800 rounded-2xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <div class="font-bold text-amber-100">効果音（SE）</div>
+              <div class="text-[11px] text-stone-400">刈り取り・収穫・進化・購入音</div>
+            </div>
+            <button id="toggleSe" type="button" class="w-14 h-7 rounded-full bg-amber-500 p-1 transition flex items-center cursor-pointer">
+              <span id="toggleSeKnob" class="w-5 h-5 rounded-full bg-stone-950 shadow transform translate-x-7 transition"></span>
+            </button>
+          </div>
+          <div class="flex items-center gap-3">
+            <span class="text-xs text-stone-400 w-10">音量</span>
+            <input id="sliderSeVol" type="range" min="0" max="100" value="65" class="flex-1">
+            <span id="labelSeVol" class="text-xs font-bold text-amber-300 w-10 text-right tabular-nums">65%</span>
+          </div>
+          <div class="pt-1 flex justify-end">
+            <button id="btnTestSound" type="button" class="px-3 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-700 active:scale-95 border border-amber-500/40 text-amber-300 text-xs font-bold transition cursor-pointer">
+              🔊 効果音テスト再生
+            </button>
+          </div>
+        </div>
+
+        <!-- FPS制限セクション -->
+        <div class="bg-stone-950/80 border border-stone-800 rounded-2xl p-4 space-y-2.5">
+          <div>
+            <div class="font-bold text-amber-100">FPS制限（描画フレームレート上限）</div>
+            <div class="text-[11px] text-stone-400">低い値にするとバッテリー消費や発熱を抑えます（ゲーム速度は一定）</div>
+          </div>
+          <div id="fpsOptionsGroup" class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+            <button type="button" data-fps="0" class="fps-btn py-2 px-2 rounded-xl text-xs font-bold border transition cursor-pointer">
+              無制限
+            </button>
+            <button type="button" data-fps="60" class="fps-btn py-2 px-2 rounded-xl text-xs font-bold border transition cursor-pointer">
+              60 FPS
+            </button>
+            <button type="button" data-fps="30" class="fps-btn py-2 px-2 rounded-xl text-xs font-bold border transition cursor-pointer">
+              30 FPS
+            </button>
+            <button type="button" data-fps="15" class="fps-btn py-2 px-2 rounded-xl text-xs font-bold border transition cursor-pointer">
+              15 FPS
+            </button>
+          </div>
+        </div>
+
+        <!-- 動作抑制（軽量・省電力モード）セクション -->
+        <div class="bg-stone-950/80 border border-stone-800 rounded-2xl p-4">
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <div class="font-bold text-amber-100">動作抑制モード（軽量化）</div>
+              <div class="text-[11px] text-stone-400 leading-relaxed mt-0.5">
+                背景アニメーション・パーティクル・フロート文字やブラー効果を抑制して軽い操作を実現します。
+              </div>
+            </div>
+            <button id="toggleReduceMotion" type="button" class="shrink-0 w-14 h-7 rounded-full bg-stone-700 p-1 transition flex items-center cursor-pointer">
+              <span id="toggleReduceMotionKnob" class="w-5 h-5 rounded-full bg-stone-300 shadow transform translate-x-0 transition"></span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 固定フッター -->
+      <div class="settings-footer border-t border-stone-800 px-5 sm:px-6 py-4 bg-stone-900/95 flex items-center gap-2.5">
+        <button id="btnHardResetFromSettings" type="button" class="py-3 px-3.5 rounded-2xl bg-stone-800 hover:bg-rose-950/70 border border-rose-500/30 text-rose-300 hover:text-rose-200 font-bold text-xs transition cursor-pointer whitespace-nowrap">
+          データ初期化
+        </button>
+        <button id="btnCloseSettingsBottom" type="button" class="flex-1 py-3 rounded-2xl bg-amber-500 hover:bg-amber-400 active:scale-95 text-stone-950 font-black text-sm sm:text-base transition cursor-pointer">
+          設定を閉じる
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 確認用カスタムモーダル (alert/confirm代替) -->
+  <div id="customDialog" class="app-overlay fixed inset-0 z-50 items-center justify-center bg-black/80 backdrop-blur-sm p-4">
+    <div class="max-w-sm w-full bg-stone-900 border border-amber-500/50 rounded-2xl p-5 text-center shadow-2xl pointer-events-auto">
+      <h3 id="dialogTitle" class="font-mincho text-lg font-bold text-white mb-2">確認</h3>
+      <p id="dialogMessage" class="text-xs sm:text-sm text-stone-300 mb-5 leading-relaxed"></p>
+      <div class="flex gap-3 justify-center">
+        <button id="dialogCancel" type="button" class="flex-1 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 font-bold text-sm cursor-pointer">
+          キャンセル
+        </button>
+        <button id="dialogConfirm" type="button" class="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-black text-sm cursor-pointer">
+          実行する
+        </button>
+      </div>
+    </div>
+  </div>
+
+<script src="app.js"></script>
+</body>
+</html>
