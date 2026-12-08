@@ -45,16 +45,23 @@
     const timerEl = document.getElementById('timerDisplay');
     const toastEl = document.getElementById('toastMessage');
 
-    const draw1Btn = document.getElementById('draw1Btn');
-    const draw3Btn = document.getElementById('draw3Btn');
+    const drawModeBadge = document.getElementById('drawModeBadge');
     const undoBtn = document.getElementById('undoBtn');
     const restartBtn = document.getElementById('restartBtn');
     const autoCompleteBtn = document.getElementById('autoCompleteBtn');
     const newGameBtn = document.getElementById('newGameBtn');
 
+    const drawSelectModal = document.getElementById('drawSelectModal');
+    const drawSelectTitle = document.getElementById('drawSelectTitle');
+    const drawSelectSubtitle = document.getElementById('drawSelectSubtitle');
+    const selectDraw1Btn = document.getElementById('selectDraw1Btn');
+    const selectDraw3Btn = document.getElementById('selectDraw3Btn');
+    const drawSelectCancelBtn = document.getElementById('drawSelectCancelBtn');
+
     const victoryModal = document.getElementById('victoryModal');
     const modalCloseBtn = document.getElementById('modalCloseBtn');
-    const modalNewGameBtn = document.getElementById('modalNewGameBtn');
+    const modalPlayDraw1Btn = document.getElementById('modalPlayDraw1Btn');
+    const modalPlayDraw3Btn = document.getElementById('modalPlayDraw3Btn');
     const finalScoreEl = document.getElementById('finalScore');
     const finalTimeEl = document.getElementById('finalTime');
     const finalMovesEl = document.getElementById('finalMoves');
@@ -139,8 +146,12 @@
 
     // Undoアニメーション中に移動先（復元後）の描画を一時非表示にするカード識別セット
     let undoHiddenCards = new Set();
+    // Undoアニメーション中の捨て札(Waste)スライド補間用マップ（cardKey -> { fromX, toX, startTime, duration }）
+    let undoWasteSlides = new Map();
     // 3ドロー時の捨て札（Waste）スライドアニメーション用状態
     let wasteSlideAnim = null;
+    // 3ドロー新規ドロー中フラグ（もとから捨て札にある2枚目・3枚目を非表示にして重なりちらつきを防ぐ）
+    let isDrawingToWaste = false;
 
     // 場札（Tableau）7列それぞれの現在の表示用重なり幅（スムーズ伸縮アニメーション用）
     let currentTableauOverlaps = [28, 28, 28, 28, 28, 28, 28];
@@ -154,9 +165,14 @@
     const DOUBLE_CLICK_THRESHOLD = 360;
     const DRAG_THRESHOLD = 7;
     let pointerDownPos = { x: 0, y: 0 };
+    let lastTouchTime = 0;
+    let lastStockClickTime = 0;
 
     // font
     const fontType = 'Zen Kaku Gothic New';
+
+    // svg
+    const drawSvg = '<svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><path d="M15.2,14.8l1.15-4.15L12.8,8.2l-1.15,4.15L15.2,14.8ZM4,18.83l-0.82-0.4Q2.4,18.1 2.13,17.31T2.2,15.75L4,11.85v6.98ZM8,21q-0.82,0-1.41-0.6T6,18.98V13l2.68,7.35q0.07,0.17 0.13,0.34T8.98,21H8Zm5.15-0.13q-0.78,0.27-1.55-0.07t-1.05-1.13L6.13,7.45Q5.85,6.68 6.2,5.91T7.33,4.88l7.53-2.75q0.77-0.28 1.54,0.07t1.04,1.13l4.45,12.23q0.28,0.78-0.07,1.54t-1.13,1.04l-7.53,2.75ZM12.45,19L20,16.25L15.53,4L8,6.75L12.45,19ZM14,11.5Z"/></svg>';
 
     // カードクラス
     class Card {
@@ -349,10 +365,14 @@
             duration: duration,
             verticalSpacing: options.verticalSpacing || layout.tableauCardOverlapY,
             faceUp: options.faceUp !== undefined ? options.faceUp : null,
+            holdAtEnd: Boolean(options.holdAtEnd),
             onComplete: options.onComplete || null
         };
+        const wasEmpty = activeAnimations.length === 0;
         activeAnimations.push(anim);
-        requestAnimationFrame(renderLoop);
+        if (wasEmpty) {
+            requestAnimationFrame(renderLoop);
+        }
         return anim;
     }
 
@@ -442,7 +462,9 @@
 
         // 2. 復元後の盤面における各カードの目標座標と所属ゾーン・列を計算
         const prevCardTargets = new Map();
-        prevState.stock.forEach(c => prevCardTargets.set(getCardKey(c), { pos: stockPos, card: c, locationKey: 'stock' }));
+        const prevStockTopOffset = prevState.stock.length > 0 ? Math.min(prevState.stock.length, 3) - 1 : 0;
+        const prevStockTopPos = { x: stockPos.x - prevStockTopOffset, y: stockPos.y - prevStockTopOffset };
+        prevState.stock.forEach(c => prevCardTargets.set(getCardKey(c), { pos: prevStockTopPos, card: c, locationKey: 'stock' }));
 
         prevState.waste.forEach((c, idx) => {
             let pos;
@@ -473,9 +495,16 @@
         });
 
         // 3. 所属場所（ゾーン・列）が変わったカードのみを飛行アニメーション対象として抽出
-        // （同じ列内での自動縮小解除に伴うY座標変化は、通常の場札描画のスムーズ伸縮に任せる）
+        // （同じ場札列内の伸縮や、同じ捨て札内の横スライドはそれぞれの盤面描画に任せる）
         const movedEntries = [];
         undoHiddenCards.clear();
+        undoWasteSlides.clear();
+
+        // 復元後の捨て札(waste)で画面上に視認できるインデックス範囲（3ドロー時は末尾3枚、1ドロー時は末尾1枚）
+        const prevWasteVisibleCount = drawCount === 3 ? Math.min(3, prevState.waste.length) : Math.min(1, prevState.waste.length);
+        const prevWasteVisibleStart = prevState.waste.length - prevWasteVisibleCount;
+        const prevWasteIndexMap = new Map();
+        prevState.waste.forEach((c, idx) => prevWasteIndexMap.set(getCardKey(c), idx));
 
         prevCardTargets.forEach((targetData, key) => {
             const cur = currentCardInfo.get(key);
@@ -484,13 +513,30 @@
                 const isSameTableauCol = isSameLocation && targetData.locationKey.startsWith('tableau_');
                 if (isSameTableauCol) return;
 
+                // 3ドロー時：捨て札（waste）へ戻る／留まるカードはZ順（奥→手前）を厳密に保つため盤面側のスライド補間で描画する
+                if (drawCount === 3 && targetData.locationKey === 'waste' && (isSameLocation || cur.locationKey === 'stock')) {
+                    const dxWaste = Math.abs(cur.x - targetData.pos.x);
+                    if (dxWaste > 1) {
+                        undoWasteSlides.set(key, {
+                            fromX: cur.x,
+                            toX: targetData.pos.x,
+                            startTime: performance.now(),
+                            duration: 210
+                        });
+                    }
+                    return;
+                }
+
                 const dx = Math.abs(cur.x - targetData.pos.x);
                 const dy = Math.abs(cur.y - targetData.pos.y);
                 if (dx > 2 || dy > 2) {
                     movedEntries.push({
                         card: targetData.card,
                         fromPos: { x: cur.x, y: cur.y },
-                        toPos: targetData.pos
+                        toPos: targetData.pos,
+                        wasteOrder: targetData.locationKey === 'waste' ? (prevWasteIndexMap.get(key) ?? 0) : -1,
+                        // 場札（tableau）内の連続したカード束のみ縦スタックとしてグループ化対象にする
+                        canGroup: cur.locationKey.startsWith('tableau_') || targetData.locationKey.startsWith('tableau_')
                     });
                     undoHiddenCards.add(key);
                 }
@@ -500,6 +546,10 @@
         // 同じ移動元・同じ移動先・連続するインデックスのカード群を1つの束（グループ）にまとめる
         const groupedAnimations = [];
         const sortedEntries = [...movedEntries].sort((a, b) => {
+            // 捨て札へ戻るカードは必ずスタック順（奥→手前）で描画されるように並べる
+            if (a.wasteOrder !== -1 && b.wasteOrder !== -1) {
+                return a.wasteOrder - b.wasteOrder;
+            }
             if (a.fromPos.x !== b.fromPos.x) return a.fromPos.x - b.fromPos.x;
             return a.fromPos.y - b.fromPos.y;
         });
@@ -507,6 +557,7 @@
         sortedEntries.forEach(entry => {
             const lastGroup = groupedAnimations[groupedAnimations.length - 1];
             const isSameGroup = lastGroup &&
+                entry.canGroup && lastGroup.canGroup &&
                 Math.abs(lastGroup.fromPos.x - entry.fromPos.x) < 2 &&
                 Math.abs(lastGroup.toPos.x - entry.toPos.x) < 2 &&
                 entry.fromPos.y > lastGroup.lastFromY &&
@@ -523,7 +574,8 @@
                     fromPos: { ...entry.fromPos },
                     toPos: { ...entry.toPos },
                     lastFromY: entry.fromPos.y,
-                    lastToY: entry.toPos.y
+                    lastToY: entry.toPos.y,
+                    canGroup: entry.canGroup
                 });
             }
         });
@@ -544,6 +596,9 @@
         checkAutoCompleteAvailability();
 
         if (groupedAnimations.length === 0) {
+            if (undoWasteSlides.size > 0) {
+                requestAnimationFrame(renderLoop);
+            }
             isInteractionLocked = false;
             draw();
             return;
@@ -632,6 +687,32 @@
         return arr;
     }
 
+    // --- ドローモード設定 & 選択モーダル制御 ---
+    function setDrawMode(count) {
+        drawCount = count;
+        if (drawModeBadge) {
+            drawModeBadge.innerHTML = `${drawSvg}${count} Draw`;
+        }
+    }
+
+    function openDrawSelectModal(isNewGamePrompt = false) {
+        if (!drawSelectModal) return;
+        if (isNewGamePrompt) {
+            drawSelectTitle.textContent = 'NEW GAME';
+            drawSelectSubtitle.textContent = '新しいゲームのドロー枚数を選択してください';
+            drawSelectCancelBtn.classList.remove('hidden');
+        } else {
+            drawSelectTitle.textContent = 'SELECT MODE';
+            drawSelectSubtitle.textContent = '山札からめくる枚数を選択してください';
+            drawSelectCancelBtn.classList.add('hidden');
+        }
+        drawSelectModal.classList.remove('hidden');
+    }
+
+    function closeDrawSelectModal() {
+        if (drawSelectModal) drawSelectModal.classList.add('hidden');
+    }
+
     // --- 新規ゲーム初期化 ---
     function startNewGame(presetSeed = null) {
         activeAnimations = [];
@@ -700,6 +781,10 @@
     // --- 山札クリック (ドロー・リサイクル時のアニメーション) ---
     function handleStockClick() {
         if (isInteractionLocked || activeAnimations.length > 0) return;
+        const now = performance.now();
+        if (now - lastStockClickTime < 260) return;
+        lastStockClickTime = now;
+
         saveState();
         addMove();
 
@@ -730,14 +815,37 @@
             const fromPos = getWastePos();
             waste = [];
 
+            // 全枚数を個別にアニメーションさせると重くなるため、見た目用の飛行カードは最大6枚に間引く
+            const maxAnimatedCards = 6;
+            const totalCount = returningCards.length;
+            const step = totalCount > maxAnimatedCards ? (totalCount - 1) / (maxAnimatedCards - 1) : 1;
+            const animatedIndices = new Set();
+            if (totalCount <= maxAnimatedCards) {
+                for (let i = 0; i < totalCount; i++) animatedIndices.add(i);
+            } else {
+                for (let i = 0; i < maxAnimatedCards; i++) {
+                    animatedIndices.add(Math.round(i * step));
+                }
+            }
+
+            // 間引かれたカードは先に山札データへ戻しておく
             returningCards.forEach((c, idx) => {
                 c.faceUp = false;
-                createCardAnimation(c, fromPos, stockPos, 220, {
-                    delay: idx * 25,
+                if (!animatedIndices.has(idx)) {
+                    stock.push(c);
+                }
+            });
+
+            const animList = returningCards.filter((_, idx) => animatedIndices.has(idx));
+            const recycleDuration = isAutoCompleting ? 90 : 220;
+            const recycleDelay = isAutoCompleting ? 8 : 20;
+            animList.forEach((c, animIdx) => {
+                createCardAnimation(c, fromPos, stockPos, recycleDuration, {
+                    delay: animIdx * recycleDelay,
                     faceUp: false,
                     onComplete: () => {
                         stock.push(c);
-                        if (idx === returningCards.length - 1) {
+                        if (animIdx === animList.length - 1) {
                             isInteractionLocked = false;
                             draw();
                         }
@@ -753,21 +861,42 @@
             }
 
             isInteractionLocked = true;
+
+            // 3ドロー時は新規ドロー完了まで既存の2枚目・3枚目表示を非表示にする
+            if (drawCount === 3) {
+                isDrawingToWaste = true;
+            }
+
+            let finishedCount = 0;
+            const animRefs = [];
+            const drawDuration = isAutoCompleting ? 80 : 200;
+            const drawDelay = isAutoCompleting ? 10 : 30;
             drawnCards.forEach((card, idx) => {
                 const destPos = getWastePos(drawCount === 3 ? idx : 0);
-                createCardAnimation(card, stockPos, destPos, 200, {
-                    delay: idx * 50,
+                const anim = createCardAnimation(card, stockPos, destPos, drawDuration, {
+                    delay: idx * drawDelay,
                     faceUp: true,
+                    holdAtEnd: drawCount === 3,
                     onComplete: () => {
-                        card.faceUp = true;
-                        waste.push(card);
-                        if (idx === drawnCards.length - 1) {
+                        finishedCount++;
+                        if (finishedCount === drawnCards.length) {
+                            // 保持していた全アニメーションをまとめて解放し、同一フレーム内でwasteへ確定描画する
+                            animRefs.forEach(ref => {
+                                const i = activeAnimations.indexOf(ref);
+                                if (i !== -1) activeAnimations.splice(i, 1);
+                            });
+                            drawnCards.forEach(c => {
+                                c.faceUp = true;
+                                waste.push(c);
+                            });
+                            isDrawingToWaste = false;
                             isInteractionLocked = false;
                             checkAutoCompleteAvailability();
                             draw();
                         }
                     }
                 });
+                animRefs.push(anim);
             });
         }
         draw();
@@ -777,11 +906,15 @@
     function tryAutoMoveCard(card, source) {
         if (isInteractionLocked || activeAnimations.length > 0 || !card || !card.faceUp) return false;
 
-        // 1. 組札 (Foundation) 優先
-        for (let f = 0; f < 4; f++) {
-            if (canMoveToFoundation(card, f)) {
-                executeAnimatedMove(source, { zone: 'foundation', colIndex: f }, [card]);
-                return true;
+        // 1. 組札 (Foundation) 優先（場札の場合は列の一番上のカードのみ許可）
+        const isTableauTop = source.zone !== 'tableau' ||
+            source.cardIndex === tableau[source.colIndex].length - 1;
+        if (isTableauTop) {
+            for (let f = 0; f < 4; f++) {
+                if (canMoveToFoundation(card, f)) {
+                    executeAnimatedMove(source, { zone: 'foundation', colIndex: f }, [card]);
+                    return true;
+                }
             }
         }
 
@@ -852,7 +985,8 @@
         // 列のカード増減による重なり幅の伸縮アニメーションを開始
         requestAnimationFrame(renderLoop);
 
-        createCardAnimation(cards, fromPos, toPos, 220, {
+        const moveDuration = isAutoCompleting ? 85 : 220;
+        createCardAnimation(cards, fromPos, toPos, moveDuration, {
             verticalSpacing: targetSpacing,
             onComplete: () => {
                 addMove();
@@ -924,7 +1058,7 @@
 
             // アニメーション完了待ち（ロック中・アニメーション中は待機して再チェック）
             if (isInteractionLocked || activeAnimations.length > 0) {
-                autoCompleteTimerId = setTimeout(step, 50);
+                autoCompleteTimerId = setTimeout(step, 16);
                 return;
             }
 
@@ -978,9 +1112,7 @@
                     recyclesWithoutMove++;
                     // 3ドローで1周めくっても組札へ移せないカードが埋もれている場合は1ドローへ切り替えて回収
                     if (drawCount === 3 && recyclesWithoutMove >= 2) {
-                        drawCount = 1;
-                        draw1Btn.className = 'px-2.5 py-1 text-xs font-semibold rounded-lg transition-all duration-200 bg-amber-500 text-black shadow-md font-sans';
-                        draw3Btn.className = 'px-2.5 py-1 text-xs font-semibold rounded-lg transition-all duration-200 text-amber-200/70 hover:text-white';
+                        setDrawMode(1);
                         recyclesWithoutMove = 0;
                     }
                 }
@@ -993,11 +1125,11 @@
                 if (movedToFoundation) {
                     recyclesWithoutMove = 0;
                 }
-                autoCompleteTimerId = setTimeout(step, 120);
+                autoCompleteTimerId = setTimeout(step, 25);
             } else if (!isGameWon && stuckCounter < 5) {
                 // 状態反映のラグ対策として数回リトライ
                 stuckCounter++;
-                autoCompleteTimerId = setTimeout(step, 100);
+                autoCompleteTimerId = setTimeout(step, 30);
             } else {
                 isAutoCompleting = false;
             }
@@ -1086,7 +1218,7 @@
                 x: isBurst ? w * (0.2 + Math.random() * 0.6) : Math.random() * w,
                 y: isBurst ? h * 0.45 : -20 - Math.random() * h * 0.5,
                 vx: isBurst ? (Math.random() - 0.5) * 14 : (Math.random() - 0.5) * 1.5,
-                vy: isBurst ? -6 - Math.random() * 10 : 1.8 + Math.random() * 2.4,
+                vy: isBurst ? -6 - Math.random() * 10 : 0.6 + Math.random() * 0.9,
                 w: Math.random() * 8 + 6,
                 h: Math.random() * 4 + 4,
                 color: colors[Math.floor(Math.random() * colors.length)],
@@ -1113,7 +1245,7 @@
             const curH = container.clientHeight;
             confettiCtx.clearRect(0, 0, curW, curH);
 
-            for (let i = 0; i < celebrationParticles.length; i++) {
+            for (let i = celebrationParticles.length - 1; i >= 0; i--) {
                 const p = celebrationParticles[i];
                 p.swayPhase += p.swaySpeed;
                 p.flipPhase += p.flipSpeed;
@@ -1121,13 +1253,14 @@
 
                 // 初速の減衰と重力・空気抵抗
                 p.vx *= 0.96;
-                p.vy = Math.min(p.vy + 0.12, 3.2);
-                p.x += p.vx + Math.sin(p.swayPhase) * 1.1;
+                p.vy = Math.min(p.vy + 0.04, 1.3);
+                p.x += p.vx + Math.sin(p.swayPhase) * 0.8;
                 p.y += p.vy;
 
-                // 下端まで落ちたら上部から再投入して舞い続けさせる
+                // 下端まで落ちたら再投入せず削除する
                 if (p.y > curH + 20) {
-                    Object.assign(p, spawnPiece(false));
+                    celebrationParticles.splice(i, 1);
+                    continue;
                 }
 
                 confettiCtx.save();
@@ -1137,6 +1270,12 @@
                 confettiCtx.fillStyle = p.color;
                 confettiCtx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
                 confettiCtx.restore();
+            }
+
+            // すべての紙吹雪が落ちきったらアニメーションを終了
+            if (celebrationParticles.length === 0) {
+                stopConfetti();
+                return;
             }
 
             confettiAnimId = requestAnimationFrame(animateConfetti);
@@ -1446,7 +1585,13 @@
         if (stock.length === 0) {
             drawEmptySlot(stockPos.x, stockPos.y, cw, ch, cr, '↻');
         } else {
-            const thickness = Math.min(stock.length, 3);
+            // Undoアニメーションで山札へ戻っている最中のカード枚数を除いた厚みで描画
+            let hiddenStockCount = 0;
+            for (let i = 0; i < stock.length; i++) {
+                if (undoHiddenCards.has(getCardKey(stock[i]))) hiddenStockCount++;
+            }
+            const visibleStockCount = Math.max(0, stock.length - hiddenStockCount);
+            const thickness = visibleStockCount > 0 ? Math.min(visibleStockCount, 3) : 0;
             for (let i = 0; i < thickness; i++) {
                 drawCardBack(stockPos.x - i, stockPos.y - i, cw, ch, cr);
             }
@@ -1483,22 +1628,47 @@
                     }
                 }
 
-                // アニメーション中に左端へ新しく顔を出すカードを1枚下から先読み描画
-                if (wasteSlideAnim && startIndex > 0) {
-                    const emergingCard = waste[startIndex - 1];
-                    if (!undoHiddenCards.has(getCardKey(emergingCard))) {
-                        drawCardFront(emergingCard, wasteBaseX, paddingTop, cw, ch, cr);
+                // 新規3ドロー中：既存の捨て札がある場合は一番上のカードのみ1枚目に残して裏にカードがあるように見せ、空のときのみ枠を描画する
+                if (isDrawingToWaste) {
+                    if (waste.length > 0) {
+                        drawCardFront(waste[waste.length - 1], wasteBaseX, paddingTop, cw, ch, cr);
+                    } else {
+                        drawEmptySlot(wasteBaseX, paddingTop, cw, ch, cr);
                     }
-                }
+                } else {
 
-                for (let i = 0; i < count; i++) {
-                    const card = waste[startIndex + i];
-                    if (undoHiddenCards.has(getCardKey(card))) continue;
-                    const isHiddenByDrag = drag.active && drag.source.zone === 'waste' && startIndex + i === waste.length - 1;
-                    const isHiddenByReturn = returningState.active && returningState.source.zone === 'waste' && startIndex + i === waste.length - 1;
-                    if (isHiddenByDrag || isHiddenByReturn) continue;
-                    const offsetX = i * layout.wasteOffset3Draw + slideOffsetPx;
-                    drawCardFront(card, wasteBaseX + offsetX, paddingTop, cw, ch, cr);
+                    // アニメーション中に左端へ新しく顔を出すカードを1枚下から先読み描画
+                    if (wasteSlideAnim && startIndex > 0) {
+                        const emergingCard = waste[startIndex - 1];
+                        if (!undoHiddenCards.has(getCardKey(emergingCard))) {
+                            drawCardFront(emergingCard, wasteBaseX, paddingTop, cw, ch, cr);
+                        }
+                    }
+
+                    const nowTime = performance.now();
+                    for (let i = 0; i < count; i++) {
+                        const card = waste[startIndex + i];
+                        const cardKey = getCardKey(card);
+                        if (undoHiddenCards.has(cardKey)) continue;
+                        const isHiddenByDrag = drag.active && drag.source.zone === 'waste' && startIndex + i === waste.length - 1;
+                        const isHiddenByReturn = returningState.active && returningState.source.zone === 'waste' && startIndex + i === waste.length - 1;
+                        if (isHiddenByDrag || isHiddenByReturn) continue;
+                        
+                        // Undoによる捨て札内横スライド中の場合は、Z順を保ったままX座標のみ補間する
+                        const undoSlide = undoWasteSlides.get(cardKey);
+                        if (undoSlide) {
+                            const elapsed = Math.max(0, nowTime - undoSlide.startTime);
+                            const progress = Math.min(1, elapsed / undoSlide.duration);
+                            const curSlideX = undoSlide.fromX + (undoSlide.toX - undoSlide.fromX) * easeOutCubic(progress);
+                            drawCardFront(card, curSlideX, paddingTop, cw, ch, cr);
+                            if (progress >= 1) {
+                                undoWasteSlides.delete(cardKey);
+                            }
+                        } else {
+                            const offsetX = i * layout.wasteOffset3Draw + slideOffsetPx;
+                            drawCardFront(card, wasteBaseX + offsetX, paddingTop, cw, ch, cr);
+                        }
+                    }
                 }
             } else {
                 // 1ドロー時：ドラッグ中または戻るアニメーション中は1枚後ろのカードを表示する
@@ -1611,8 +1781,10 @@
         }
 
         // 6. アニメーション飛行中カード (最前面レイヤー)
+        // 1枚目→2枚目→3枚目の重なり順（Zオーダー）を保つため、先頭から順に描画して完了分を後から削除する
         const now = performance.now();
-        for (let a = activeAnimations.length - 1; a >= 0; a--) {
+        const completedCallbacks = [];
+        for (let a = 0; a < activeAnimations.length; a++) {
             const anim = activeAnimations[a];
             if (!anim) continue;
             if (now < anim.startTime) continue;
@@ -1624,12 +1796,15 @@
             const curX = anim.fromX + (anim.toX - anim.fromX) * ease;
             const curY = anim.fromY + (anim.toY - anim.fromY) * ease;
 
+            // 着地直前〜着地済み待機中は浮遊影を消して盤面カードと同じ影に馴染ませる（着地時のちらつき防止）
+            const showFloatingShadow = progress < 0.85;
+
             let cardY = curY;
             for (let i = 0; i < anim.cards.length; i++) {
                 const card = anim.cards[i];
                 const isCardFaceUp = anim.faceUp !== null ? anim.faceUp : card.faceUp;
                 if (isCardFaceUp) {
-                    drawCardFront(card, curX, cardY, cw, ch, cr, true);
+                    drawCardFront(card, curX, cardY, cw, ch, cr, showFloatingShadow);
                 } else {
                     drawCardBack(curX, cardY, cw, ch, cr);
                 }
@@ -1637,10 +1812,20 @@
             }
 
             if (progress >= 1) {
-                const onComplete = anim.onComplete;
+                if (anim.holdAtEnd) {
+                    if (!anim._notifiedHold) {
+                        anim._notifiedHold = true;
+                        if (anim.onComplete) completedCallbacks.push(anim.onComplete);
+                    }
+                    continue;
+                }
+                if (anim.onComplete) completedCallbacks.push(anim.onComplete);
                 activeAnimations.splice(a, 1);
-                if (onComplete) onComplete();
+                a--;
             }
+        }
+        for (let i = 0; i < completedCallbacks.length; i++) {
+            completedCallbacks[i]();
         }
 
         // 7. 勝利時パーティクル
@@ -1656,7 +1841,7 @@
             const target = getEffectiveColumnOverlapY(idx);
             return Math.abs(target - (currentTableauOverlaps[idx] ?? target)) > 0.15;
         });
-        if (activeAnimations.length > 0 || celebrationParticles.length > 0 || wasteSlideAnim !== null || isTableauResizing) {
+        if (activeAnimations.length > 0 || celebrationParticles.length > 0 || wasteSlideAnim !== null || undoWasteSlides.size > 0 || isTableauResizing) {
             requestAnimationFrame(renderLoop);
         }
     }
@@ -1804,6 +1989,10 @@
     }
 
     function handlePointerDown(e) {
+        // タッチ操作直後にブラウザが自動発火する疑似mousedownを無視する
+        if (e.type === 'mousedown' && performance.now() - lastTouchTime < 500) {
+            return;
+        }
         if (isGameWon || isInteractionLocked) return;
         const coords = getCanvasCoords(e);
         pointerDownPos = { x: coords.x, y: coords.y };
@@ -1974,6 +2163,7 @@
 
     canvas.addEventListener('touchstart', (e) => {
         if (e.touches.length > 1) return;
+        lastTouchTime = performance.now();
         handlePointerDown(e);
     }, { passive: false });
 
@@ -1993,50 +2183,100 @@
     });
 
     // コントロールボタン
-    draw1Btn.addEventListener('click', () => {
-        if (drawCount === 1) return;
-        drawCount = 1;
-        draw1Btn.className = 'px-2.5 py-1 text-xs font-semibold rounded-lg transition-all duration-200 bg-amber-500 text-black shadow-md font-sans';
-        draw3Btn.className = 'px-2.5 py-1 text-xs font-semibold rounded-lg transition-all duration-200 text-amber-200/70 hover:text-white';
-        showToast('1枚ドローに変更しました');
-        draw();
+    selectDraw1Btn.addEventListener('click', () => {
+        setDrawMode(1);
+        closeDrawSelectModal();
+        startNewGame();
+        //showToast('1枚ドローで開始しました');
     });
 
-    draw3Btn.addEventListener('click', () => {
-        if (drawCount === 3) return;
-        drawCount = 3;
-        draw3Btn.className = 'px-2.5 py-1 text-xs font-semibold rounded-lg transition-all duration-200 bg-amber-500 text-black shadow-md font-sans';
-        draw1Btn.className = 'px-2.5 py-1 text-xs font-semibold rounded-lg transition-all duration-200 text-amber-200/70 hover:text-white';
-        showToast('3枚ドローに変更しました');
-        draw();
+    selectDraw3Btn.addEventListener('click', () => {
+        setDrawMode(3);
+        closeDrawSelectModal();
+        startNewGame();
+        //showToast('3枚ドローで開始しました');
+    });
+
+    drawSelectCancelBtn.addEventListener('click', () => {
+        closeDrawSelectModal();
     });
 
     undoBtn.addEventListener('click', undo);
 
     restartBtn.addEventListener('click', () => {
         startNewGame(initialDeckSeed);
-        showToast('リスタートしました');
+        //showToast('リスタートしました');
     });
 
     autoCompleteBtn.addEventListener('click', triggerAutoComplete);
 
     newGameBtn.addEventListener('click', () => {
-        startNewGame();
-        showToast('新しいゲームを開始しました');
+        openDrawSelectModal(true);
     });
 
     modalCloseBtn.addEventListener('click', () => {
         victoryModal.classList.add('hidden');
     });
 
-    modalNewGameBtn.addEventListener('click', () => {
+    modalPlayDraw1Btn.addEventListener('click', () => {
+        setDrawMode(1);
         startNewGame();
+        //showToast('1枚ドローで新しいゲームを開始しました');
     });
+
+    modalPlayDraw3Btn.addEventListener('click', () => {
+        setDrawMode(3);
+        startNewGame();
+        //showToast('3枚ドローで新しいゲームを開始しました');
+    });
+
+    // --- ファビコンの動的生成 & セット ---
+    function setDynamicFavicon() {
+        const size = 64;
+        const favCanvas = document.createElement('canvas');
+        favCanvas.width = size;
+        favCanvas.height = size;
+        const fCtx = favCanvas.getContext('2d');
+
+        // ゴールドの円形グラデーション背景（ヘッダーロゴと同じ配色）
+        const grad = fCtx.createLinearGradient(0, size, size, 0);
+        grad.addColorStop(0, '#d97706'); // amber-600
+        grad.addColorStop(1, '#fde047'); // yellow-300
+
+        fCtx.beginPath();
+        fCtx.arc(size / 2, size / 2, size / 2 - 2, 0, Math.PI * 2);
+        fCtx.fillStyle = grad;
+        fCtx.fill();
+
+        // 中央のスペードマーク
+        fCtx.fillStyle = '#111827'; // gray-900
+        fCtx.font = `bold ${Math.round(size * 0.62)}px ${fontType}`;
+        fCtx.textAlign = 'center';
+        fCtx.textBaseline = 'middle';
+        fCtx.fillText('♠', size / 2, size / 2 + 2);
+
+        let link = document.querySelector("link[rel~='icon']");
+        if (!link) {
+            link = document.createElement('link');
+            link.rel = 'icon';
+            document.head.appendChild(link);
+        }
+        link.type = 'image/png';
+        link.href = favCanvas.toDataURL('image/png');
+    }
 
     // 初期起動
     window.onload = function () {
+        console.info(
+            "%cここに何か貼り付けろはすべて詐欺です\n\n%c※コンソールエラーが表示された場合は arsn531@takusuki.com までお知らせください",
+            'font-size:1.5rem;color:red;',
+            'font-size:1rem;',
+        );
+        console.info();
+        setDynamicFavicon();
         updateLayout();
-        startNewGame();
+        draw();
+        openDrawSelectModal(false);
     };
 
 })();
