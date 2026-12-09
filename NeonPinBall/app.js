@@ -64,6 +64,19 @@ class SoundEngine {
         this.seVolume = Math.max(0, Math.min(1, val));
     }
 
+    // 短いノイズバッファ生成（ハイハット用）
+    getNoiseBuffer() {
+        if (this.noiseBuffer || !this.ctx) return this.noiseBuffer;
+        const bufferSize = Math.floor(this.ctx.sampleRate * 0.08);
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+            data[i] = Math.random() * 2 - 1;
+        }
+        this.noiseBuffer = buffer;
+        return buffer;
+    }
+
     startBgm() {
         if (this.bgmTimer) return;
         // ネオン・シンセウェイブ風シーケンス（Am - F - C - G）
@@ -74,35 +87,77 @@ class SoundEngine {
             392.00, 493.88, 587.33, 493.88, 392.00, 493.88, 587.33, 783.99
         ];
         const bass = [110.00, 87.31, 130.81, 98.00];
+        const chords = [
+            [220.00, 261.63, 329.63], // Am
+            [174.61, 220.00, 261.63], // F
+            [261.63, 329.63, 392.00], // C
+            [196.00, 246.94, 293.66]  // G
+        ];
 
         this.bgmTimer = setInterval(() => {
             if (this.muted || this.bgmVolume <= 0 || !this.ctx || this.ctx.state !== 'running') return;
             const now = this.ctx.currentTime;
             const step = this.bgmStep % melody.length;
+            const barIdx = Math.floor(step / 8) % chords.length;
+            const isFever = typeof feverTimer !== 'undefined' && feverTimer > 0;
 
-            // アルペジオリード
-            const osc = this.ctx.createOscillator();
-            const gain = this.ctx.createGain();
-            osc.type = 'triangle';
-            osc.frequency.setValueAtTime(melody[step], now);
+            // 1. デチューン・ステレオアルペジオリード（2音重ねて厚みを出す）
+            const leadFreq = melody[step] * (isFever ? 2 : 1);
+            const leadFilter = this.ctx.createBiquadFilter();
+            leadFilter.type = 'lowpass';
+            leadFilter.frequency.setValueAtTime(isFever ? 3400 : 2100, now);
+            leadFilter.frequency.exponentialRampToValueAtTime(900, now + 0.22);
 
-            const vol = 0.045 * this.bgmVolume;
-            gain.gain.setValueAtTime(vol, now);
-            gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.22);
+            const leadGain = this.ctx.createGain();
+            const vol = 0.028 * this.bgmVolume;
+            leadGain.gain.setValueAtTime(vol, now);
+            leadGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.23);
+            leadFilter.connect(leadGain);
+            leadGain.connect(this.ctx.destination);
 
-            osc.connect(gain);
-            gain.connect(this.ctx.destination);
-            osc.start(now);
-            osc.stop(now + 0.23);
+            [-6, 6].forEach((detuneCents, i) => {
+                const osc = this.ctx.createOscillator();
+                osc.type = i === 0 ? 'triangle' : 'sawtooth';
+                osc.frequency.setValueAtTime(leadFreq, now);
+                osc.detune.setValueAtTime(detuneCents, now);
+                osc.connect(leadFilter);
+                osc.start(now);
+                osc.stop(now + 0.24);
+            });
 
-            // 4ステップごとにベース音
+            // 2. コードパッド（8ステップ＝1小節ごとに3和音をふっくら鳴らす）
+            if (step % 8 === 0) {
+                const padFilter = this.ctx.createBiquadFilter();
+                padFilter.type = 'lowpass';
+                padFilter.frequency.setValueAtTime(950, now);
+
+                const padGain = this.ctx.createGain();
+                const padVol = 0.022 * this.bgmVolume;
+                padGain.gain.setValueAtTime(0.001, now);
+                padGain.gain.linearRampToValueAtTime(padVol, now + 0.25);
+                padGain.gain.exponentialRampToValueAtTime(0.0008, now + 1.75);
+                padFilter.connect(padGain);
+                padGain.connect(this.ctx.destination);
+
+                chords[barIdx].forEach((freq) => {
+                    const pOsc = this.ctx.createOscillator();
+                    pOsc.type = 'sawtooth';
+                    pOsc.frequency.setValueAtTime(freq, now);
+                    pOsc.connect(padFilter);
+                    pOsc.start(now);
+                    pOsc.stop(now + 1.8);
+                });
+            }
+
+            // 3. サブベース＋オクターブベース（4ステップごと）
             if (step % 4 === 0) {
+                const baseFreq = bass[barIdx];
+                // 重低音サブベース
                 const bOsc = this.ctx.createOscillator();
                 const bGain = this.ctx.createGain();
                 bOsc.type = 'sine';
-                bOsc.frequency.setValueAtTime(bass[Math.floor(step / 8) % bass.length], now);
-
-                const bVol = 0.07 * this.bgmVolume;
+                bOsc.frequency.setValueAtTime(baseFreq, now);
+                const bVol = 0.075 * this.bgmVolume;
                 bGain.gain.setValueAtTime(bVol, now);
                 bGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.85);
 
@@ -110,6 +165,35 @@ class SoundEngine {
                 bGain.connect(this.ctx.destination);
                 bOsc.start(now);
                 bOsc.stop(now + 0.88);
+
+                // 1オクターブ上のアタックベース
+                const bOct = this.ctx.createOscillator();
+                const bOctGain = this.ctx.createGain();
+                bOct.type = 'triangle';
+                bOct.frequency.setValueAtTime(baseFreq * 2, now);
+                bOctGain.gain.setValueAtTime(0.032 * this.bgmVolume, now);
+                bOctGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.45);
+                bOct.connect(bOctGain);
+                bOctGain.connect(this.ctx.destination);
+                bOct.start(now);
+                bOct.stop(now + 0.48);
+            }
+
+            // 4. 裏拍ソフトハイハット（リズムの輪郭を追加）
+            if (step % 2 === 1) {
+                const noise = this.ctx.createBufferSource();
+                noise.buffer = this.getNoiseBuffer();
+                const hp = this.ctx.createBiquadFilter();
+                hp.type = 'highpass';
+                hp.frequency.setValueAtTime(7500, now);
+                const hGain = this.ctx.createGain();
+                hGain.gain.setValueAtTime(0.015 * this.bgmVolume, now);
+                hGain.gain.exponentialRampToValueAtTime(0.0005, now + 0.05);
+                noise.connect(hp);
+                hp.connect(hGain);
+                hGain.connect(this.ctx.destination);
+                noise.start(now);
+                noise.stop(now + 0.06);
             }
 
             this.bgmStep++;
@@ -1140,6 +1224,8 @@ const BOARD_ASPECT = 1.0; // ピンボール盤面(△)の縦横比を 1:1 に�
 const PEG_ROWS = 11; // 三角形の段数
 let currentPegSpacing = 28;
 let currentPegRadius = 4.5;
+let minPegY = 0;
+let maxPegY = 600;
 let pegs = [];
 let buckets = [];
 const balls = [];
@@ -1196,7 +1282,7 @@ function activateFever() {
 function rebuildBoardLayout() {
     const container = document.getElementById('pinball-container');
     const rect = container.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5); // 高DPI端末のGPU負荷軽減
     pw = Math.max(280, rect.width);
     ph = Math.max(320, rect.height);
 
@@ -1248,6 +1334,11 @@ function rebuildBoardLayout() {
                 goldBoost: 0
             });
         }
+    }
+
+    if (pegs.length > 0) {
+        minPegY = pegs[0].y - pegRadius - 20;
+        maxPegY = pegs[pegs.length - 1].y + pegRadius + 20;
     }
 
     // 画面リサイズ時に既存ボールもピン間隔に収まるサイズへ更新
@@ -1369,7 +1460,7 @@ function triggerBurstDrop() {
 }
 
 function spawnParticles(x, y, color, count = 6) {
-    if (particles.length > 180) return;
+    if (particles.length > 90) return; // パーティクル上限を削減して描画負荷軽減
     for (let i = 0; i < count; i++) {
         const ang = Math.random() * Math.PI * 2;
         const spd = 30 + Math.random() * 110;
@@ -1446,59 +1537,65 @@ function updatePhysics(dt) {
             const prevY = b.y;
 
             // ピンとの円形衝突判定
-            for (let pIdx = 0; pIdx < pegs.length; pIdx++) {
-                const p = pegs[pIdx];
-                const dx = b.x - p.x;
-                const dy = b.y - p.y;
-                const minDist = b.r + p.r;
-                const distSq = dx * dx + dy * dy;
+            if (b.y >= minPegY && b.y <= maxPegY) {
+                const minDist = b.r + currentPegRadius;
+                const minDistSq = minDist * minDist;
 
-                if (distSq < minDist * minDist && distSq > 0.0001) {
-                    stepHitCount++;
-                    const dist = Math.sqrt(distSq);
-                    const nx = dx / dist;
-                    const ny = dy / dist;
+                for (let pIdx = 0; pIdx < pegs.length; pIdx++) {
+                    const p = pegs[pIdx];
+                    const dy = b.y - p.y;
+                    if (dy > minDist || dy < -minDist) continue; // Y軸の早期枝刈り
+                    const dx = b.x - p.x;
+                    if (dx > minDist || dx < -minDist) continue; // X軸の早期枝刈り
+                    const distSq = dx * dx + dy * dy;
 
-                    // めり込み解消
-                    b.x = p.x + nx * (minDist + 0.5);
-                    b.y = p.y + ny * (minDist + 0.5);
+                    if (distSq < minDistSq && distSq > 0.0001) {
+                        stepHitCount++;
+                        const dist = Math.sqrt(distSq);
+                        const nx = dx / dist;
+                        const ny = dy / dist;
 
-                    // 反射ベクトル＋わずかなランダム揺らぎ（真上に無限バウンド防止）
-                    const dot = b.vx * nx + b.vy * ny;
-                    const restitution = 0.56;
-                    b.vx = (b.vx - 2 * dot * nx) * restitution + (Math.random() - 0.5) * 28;
-                    b.vy = (b.vy - 2 * dot * ny) * restitution;
-                    if (b.vy < 45) b.vy = 45;
+                        // めり込み解消
+                        b.x = p.x + nx * (minDist + 0.5);
+                        b.y = p.y + ny * (minDist + 0.5);
 
-                    // ピンヒット効果
-                    p.hitAnim = 1.0;
-                    if (b.type === 'gold' || b.type === 'rainbow') {
-                        p.goldBoost = 5.0;
-                    }
-                    b.combo += 1;
-                    state.stats.totalPegHits += 1;
-                    if (b.combo > state.stats.maxCombo) {
-                        state.stats.maxCombo = b.combo;
-                    }
+                        // 反射ベクトル＋わずかなランダム揺らぎ（真上に無限バウンド防止）
+                        const dot = b.vx * nx + b.vy * ny;
+                        const restitution = 0.56;
+                        b.vx = (b.vx - 2 * dot * nx) * restitution + (Math.random() - 0.5) * 28;
+                        b.vy = (b.vy - 2 * dot * ny) * restitution;
+                        if (b.vy < 45) b.vy = 45;
 
-                    sound.playPeg(b.combo);
-                    spawnParticles(p.x, p.y, b.color, 3);
+                        // ピンヒット効果
+                        p.hitAnim = 1.0;
+                        if (b.type === 'gold' || b.type === 'rainbow') {
+                            p.goldBoost = 5.0;
+                        }
+                        b.combo += 1;
+                        state.stats.totalPegHits += 1;
+                        if (b.combo > state.stats.maxCombo) {
+                            state.stats.maxCombo = b.combo;
+                        }
 
-                    // ピン接触スコア加算
-                    if (mods.pegScore > 0 || p.goldBoost > 0) {
-                        const pegBase = mods.pegScore + (p.goldBoost > 0 ? mods.baseScore * 0.5 : 0);
-                        const critFactor = b.isCrit ? mods.critMult : 1;
-                        // ピンボールで得られるスコアを50%ダウン (0.5倍)
-                        const gain = pegBase * b.mult * critFactor * mods.globalScoreMult * feverScoreMult * 0.5;
-                        if (gain > 0) addScore(gain, p.x, p.y, '#f472b6', b.isCrit);
-                    }
+                        sound.playPeg(b.combo);
+                        spawnParticles(p.x, p.y, b.color, 2);
 
-                    // 分裂判定
-                    if (b.canSplit && Math.random() < mods.splitChance) {
-                        b.canSplit = false;
-                        state.stats.splitCount += 1;
-                        spawnSingleBall(b.x, b.y, -b.vx * 0.9, b.vy * 0.9, true);
-                        spawnParticles(b.x, b.y, '#60a5fa', 7);
+                        // ピン接触スコア加算
+                        if (mods.pegScore > 0 || p.goldBoost > 0) {
+                            const pegBase = mods.pegScore + (p.goldBoost > 0 ? mods.baseScore * 0.5 : 0);
+                            const critFactor = b.isCrit ? mods.critMult : 1;
+                            // ピンボールで得られるスコアを50%ダウン (0.5倍)
+                            const gain = pegBase * b.mult * critFactor * mods.globalScoreMult * feverScoreMult * 0.5;
+                            if (gain > 0) addScore(gain, p.x, p.y, '#f472b6', b.isCrit);
+                        }
+
+                        // 分裂判定
+                        if (b.canSplit && Math.random() < mods.splitChance) {
+                            b.canSplit = false;
+                            state.stats.splitCount += 1;
+                            spawnSingleBall(b.x, b.y, -b.vx * 0.9, b.vy * 0.9, true);
+                            spawnParticles(b.x, b.y, '#60a5fa', 4);
+                        }
                     }
                 }
             }
@@ -1586,6 +1683,7 @@ function updatePhysics(dt) {
 // ピンボールCanvas描画
 function renderPinball() {
     pCtx.clearRect(0, 0, pw, ph);
+    const now = performance.now();
 
     // 背景の三角形ガイドライン（装飾）
     if (pegs.length > 0) {
@@ -1594,7 +1692,6 @@ function renderPinball() {
         const botLeft = pegs[pegs.length - (PEG_ROWS + 2)];
         const botRight = pegs[pegs.length - 1];
 
-        pCtx.save();
         pCtx.strokeStyle = feverTimer > 0 ? 'rgba(251, 191, 36, 0.16)' : 'rgba(34, 211, 238, 0.08)';
         pCtx.lineWidth = 2;
         pCtx.beginPath();
@@ -1603,11 +1700,9 @@ function renderPinball() {
         pCtx.moveTo(topRight.x + 16, topRight.y - 16);
         pCtx.lineTo(botRight.x + 24, botRight.y + 20);
         pCtx.stroke();
-        pCtx.restore();
     }
 
     // 上部発射ノズル描画
-    pCtx.save();
     pCtx.fillStyle = '#0f172a';
     pCtx.strokeStyle = '#22d3ee';
     pCtx.lineWidth = 2;
@@ -1616,11 +1711,9 @@ function renderPinball() {
     pCtx.roundRect(boardRect.x + boardRect.w / 2 - nozzleW / 2, boardRect.y + 6, nozzleW, 18, 8);
     pCtx.fill();
     pCtx.stroke();
-    pCtx.restore();
 
     // 下部バケット描画（枠のみ表示し、文字は下部コンテナへ分離）
     for (const bk of buckets) {
-        pCtx.save();
         pCtx.fillStyle = bk.flash > 0
             ? bk.color
             : (bk.isEdge ? 'rgba(244, 63, 94, 0.22)' : 'rgba(15, 23, 42, 0.85)');
@@ -1631,13 +1724,10 @@ function renderPinball() {
         pCtx.roundRect(bk.x + 1.5, bk.y, bk.w - 3, bk.h, 6);
         pCtx.fill();
         pCtx.stroke();
-
-        pCtx.restore();
     }
 
     // 三角形配列のピン描画
     for (const p of pegs) {
-        pCtx.save();
         const glowR = p.r + p.hitAnim * 5;
         if (p.hitAnim > 0 || p.goldBoost > 0) {
             pCtx.beginPath();
@@ -1652,28 +1742,24 @@ function renderPinball() {
             ? '#ffffff'
             : (p.goldBoost > 0 ? '#fbbf24' : '#38bdf8');
         pCtx.fill();
-        pCtx.restore();
     }
 
     // パーティクル描画
     for (const pt of particles) {
-        pCtx.save();
         pCtx.globalAlpha = Math.max(0, pt.life);
         pCtx.fillStyle = pt.color;
         pCtx.beginPath();
         pCtx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
         pCtx.fill();
-        pCtx.restore();
     }
+    pCtx.globalAlpha = 1;
 
-    // ボール＆軌跡描画
+    // ボール＆軌跡描画（高負荷なshadowBlurを使わず軽量描画
     for (const b of balls) {
         // 軌跡
         if (b.trail.length > 1) {
-            pCtx.save();
             pCtx.strokeStyle = b.color;
             pCtx.lineWidth = b.r * 0.9;
-            pCtx.lineCap = 'round';
             pCtx.globalAlpha = 0.25;
             pCtx.beginPath();
             pCtx.moveTo(b.trail[0].x, b.trail[0].y);
@@ -1681,16 +1767,25 @@ function renderPinball() {
                 pCtx.lineTo(b.trail[t].x, b.trail[t].y);
             }
             pCtx.stroke();
-            pCtx.restore();
+            pCtx.globalAlpha = 1;
+        }
+
+        const fillCol = b.type === 'rainbow'
+            ? `hsl(${(now * 0.3) % 360}, 90%, 65%)`
+            : b.color;
+        
+        // 軽量グロー（クリティカル・特殊球のみ半透明外周を描画）
+        if (b.isCrit || b.type !== 'normal') {
+            pCtx.globalAlpha = 0.28;
+            pCtx.fillStyle = fillCol;
+            pCtx.beginPath();
+            pCtx.arc(b.x, b.y, b.r * 1.55, 0, Math.PI * 2);
+            pCtx.fill();
+            pCtx.globalAlpha = 1;
         }
 
         // ボール本体
-        pCtx.save();
-        pCtx.fillStyle = b.type === 'rainbow'
-            ? `hsl(${(performance.now() * 0.3) % 360}, 90%, 65%)`
-            : b.color;
-        pCtx.shadowColor = b.color;
-        pCtx.shadowBlur = b.isCrit ? 12 : 6;
+        pCtx.fillStyle = fillCol;
         pCtx.beginPath();
         pCtx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
         pCtx.fill();
@@ -1700,19 +1795,17 @@ function renderPinball() {
         pCtx.beginPath();
         pCtx.arc(b.x - b.r * 0.3, b.y - b.r * 0.3, b.r * 0.3, 0, Math.PI * 2);
         pCtx.fill();
-        pCtx.restore();
     }
 
     // スコアポップアップ描画
+    pCtx.textAlign = 'center';
     for (const ft of floatingTexts) {
-        pCtx.save();
         pCtx.globalAlpha = Math.max(0, ft.alpha);
         pCtx.fillStyle = ft.color;
         pCtx.font = `900 ${Math.round(12 * ft.scale)}px Inter, sans-serif`;
-        pCtx.textAlign = 'center';
         pCtx.fillText(ft.text, ft.x, ft.y);
-        pCtx.restore();
     }
+    pCtx.globalAlpha = 1;
 }
 
 // ============================================================================
@@ -1735,15 +1828,20 @@ class InteractiveSkillTree {
         this.dragMoved = false;
         this.lastX = 0;
         this.lastY = 0;
+        this.dirty = true; // 変更時のみ再描画するダーティフラグ
 
         this.bindEvents();
+    }
+
+    markDirty() {
+        this.dirty = true;
     }
 
     resize() {
         if (!this.wrapper) return;
         const rect = this.wrapper.getBoundingClientRect();
         if (rect.width === 0 || rect.height === 0) return;
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
         this.w = rect.width;
         this.h = rect.height;
         this.canvas.width = this.w * dpr;
@@ -1751,6 +1849,7 @@ class InteractiveSkillTree {
         this.canvas.style.width = this.w + 'px';
         this.canvas.style.height = this.h + 'px';
         this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        this.dirty = true;
     }
 
     centerView() {
@@ -1759,6 +1858,7 @@ class InteractiveSkillTree {
         this.camX = isDesktopOverlay ? -140 : 0;
         this.camY = 0;
         this.zoom = isDesktopOverlay ? 0.85 : 0.55;
+        this.dirty = true;
     }
 
     screenToWorld(sx, sy) {
@@ -1794,6 +1894,7 @@ class InteractiveSkillTree {
             this.camY += dy;
             this.lastX = pos.x;
             this.lastY = pos.y;
+            this.dirty = true;
         };
 
         const onUp = (e) => {
@@ -1824,6 +1925,7 @@ class InteractiveSkillTree {
             e.preventDefault();
             const factor = e.deltaY < 0 ? 1.12 : 0.89;
             this.zoom = Math.max(0.25, Math.min(2.2, this.zoom * factor));
+            this.dirty = true;
         }, { passive: false });
     }
 
@@ -1840,6 +1942,7 @@ class InteractiveSkillTree {
             const dy = wy - node.y;
             if (dx * dx + dy * dy <= hitR * hitR) {
                 this.selectedId = node.id;
+                this.dirty = true;
                 updateTreeDetailCard(this.isRebirth);
                 return;
             }
@@ -1847,7 +1950,8 @@ class InteractiveSkillTree {
     }
 
     render() {
-        if (!this.w || !this.h) return;
+        if (!this.w || !this.h || !this.dirty) return;
+        this.dirty = false;
         const ctx = this.ctx;
         ctx.clearRect(0, 0, this.w, this.h);
 
@@ -1975,6 +2079,7 @@ function buyUpgradeNode(nodeId, buyMax = false) {
     if (bought) {
         mods = computeModifiers();
         sound.playUpgrade();
+        upgTree.markDirty();
         updateTreeDetailCard(false);
         refreshAllUI();
     }
@@ -2015,6 +2120,7 @@ function buyRebirthNode(nodeId) {
     state.rebirthUpgrades[nodeId] = lv + 1;
     mods = computeModifiers();
     sound.playUpgrade();
+    rebTree.markDirty();
     updateTreeDetailCard(true);
     refreshAllUI();
     return true;
@@ -2182,6 +2288,8 @@ function renderStats() {
   `).join('');
 }
 
+let lastBucketBarSignature = '';
+
 function renderBucketMultBar() {
     const bar = document.getElementById('bucket-mult-bar');
     if (!bar || buckets.length === 0) return;
@@ -2198,6 +2306,9 @@ function renderBucketMultBar() {
     }
 
     const sorted = Array.from(uniqueByColor.values()).sort((a, b) => a.dispMult - b.dispMult);
+    const sig = sorted.map(it => `${it.color}:${formatNum(it.dispMult)}`).join('|');
+    if (sig === lastBucketBarSignature) return; // 変化がなければDOM更新をスキップ
+    lastBucketBarSignature = sig;
 
     bar.innerHTML = sorted.map((item) => {
         let textClass = 'text-cyan-300';
@@ -2278,6 +2389,8 @@ function refreshAllUI() {
         autoBuyBtn.classList.add('hidden');
     }
 
+    upgTree.markDirty();
+    rebTree.markDirty();
     renderBucketMultBar();
     updateTreeDetailCard(false);
     updateTreeDetailCard(true);
@@ -2381,9 +2494,11 @@ function setupEventListeners() {
     document.getElementById('btn-upg-center').addEventListener('click', () => upgTree.centerView());
     document.getElementById('btn-upg-zoom-in').addEventListener('click', () => {
         upgTree.zoom = Math.min(2.2, upgTree.zoom * 1.25);
+        upgTree.markDirty();
     });
     document.getElementById('btn-upg-zoom-out').addEventListener('click', () => {
         upgTree.zoom = Math.max(0.25, upgTree.zoom * 0.8);
+        upgTree.markDirty();
     });
     document.getElementById('btn-upg-toggle-card').addEventListener('click', (e) => {
         const body = document.getElementById('upg-card-body');
@@ -2441,9 +2556,11 @@ function setupEventListeners() {
     document.getElementById('btn-reb-center').addEventListener('click', () => rebTree.centerView());
     document.getElementById('btn-reb-zoom-in').addEventListener('click', () => {
         rebTree.zoom = Math.min(2.2, rebTree.zoom * 1.25);
+        rebTree.markDirty();
     });
     document.getElementById('btn-reb-zoom-out').addEventListener('click', () => {
         rebTree.zoom = Math.max(0.25, rebTree.zoom * 0.8);
+        rebTree.markDirty();
     });
     document.getElementById('btn-reb-toggle-card').addEventListener('click', (e) => {
         const body = document.getElementById('reb-card-body');
