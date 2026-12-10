@@ -59,8 +59,8 @@
     <!-- 左側：ピンボールゲームキャンバス＆操作パネル -->
     <section id="game-pane" class="w-full lg:w-[44%] xl:w-[42%] h-[46vh] lg:h-full flex flex-col bg-slate-950 border-b lg:border-b-0 lg:border-r border-slate-800 relative shrink-0">
       <!-- フィーバーゲージバー -->
-      <div class="w-full h-2 bg-slate-900 relative overflow-hidden shrink-0">
-        <div id="fever-bar" class="h-full bg-gradient-to-r from-cyan-400 via-amber-400 to-rose-500 transition-all duration-100" style="width: 0%;"></div>
+      <div class="w-full h-2 bg-gradient-to-r from-cyan-400 via-amber-400 to-rose-500 relative overflow-hidden shrink-0">
+        <div id="fever-bar" class="w-full h-full origin-right bg-slate-900 will-change-transform" style="transform: scaleX(0);"></div>
       </div>
 
       <!-- ゲームキャンバスラッパー -->
@@ -111,17 +111,17 @@
     <section class="flex-1 flex flex-col h-[54vh] lg:h-full bg-slate-900/40 overflow-hidden">
       <!-- ナビゲーションタブ -->
       <nav class="flex items-center bg-slate-900 border-b border-slate-800 px-2 pt-2 gap-1 shrink-0 overflow-x-auto">
-        <button data-tab="upgrades" class="tab-btn active px-3 sm:px-4 py-2 rounded-t-xl font-bold text-xs sm:text-sm bg-slate-800 text-cyan-300 border-t border-x border-cyan-500/40 transition whitespace-nowrap">
+        <button data-tab="upgrades" class="tab-btn active px-3 sm:px-4 py-2 rounded-t-xl font-bold text-xs sm:text-sm bg-slate-800 text-cyan-300 border-t border-x border-cyan-500/40 transition whitespace-nowrap w-[230px]">
           🌳 強化ツリー (<span id="tab-upg-count">0</span>/100)
         </button>
-        <button data-tab="rebirth" class="tab-btn px-3 sm:px-4 py-2 rounded-t-xl font-bold text-xs sm:text-sm bg-slate-900/60 text-slate-400 hover:text-purple-300 border-t border-x border-transparent transition whitespace-nowrap inline-flex items-center relative">
+        <button data-tab="rebirth" class="tab-btn px-3 sm:px-4 py-2 rounded-t-xl font-bold text-xs sm:text-sm bg-slate-900/60 text-slate-400 hover:text-purple-300 border-t border-x border-transparent transition whitespace-nowrap inline-flex items-center relative w-[230px]">
           🌌 転生・転生ツリー (<span id="tab-reb-count">0</span>/50)
           <span id="tab-reb-ready-dot" class="hidden text-fuchsia-400 text-xs animate-pulse drop-shadow-[0_0_6px_rgba(232,121,249,0.9)] absolute top-[-0.5em] right-[-0.5em]">●</span>
         </button>
-        <button data-tab="achievements" class="tab-btn px-3 sm:px-4 py-2 rounded-t-xl font-bold text-xs sm:text-sm bg-slate-900/60 text-slate-400 hover:text-amber-300 border-t border-x border-transparent transition whitespace-nowrap">
+        <button data-tab="achievements" class="tab-btn px-3 sm:px-4 py-2 rounded-t-xl font-bold text-xs sm:text-sm bg-slate-900/60 text-slate-400 hover:text-amber-300 border-t border-x border-transparent transition whitespace-nowrap w-[230px]">
           🏆 実績 (<span id="tab-ach-count">0</span>/200)
         </button>
-        <button data-tab="settings" class="tab-btn px-3 sm:px-4 py-2 rounded-t-xl font-bold text-xs sm:text-sm bg-slate-900/60 text-slate-400 hover:text-slate-200 border-t border-x border-transparent transition whitespace-nowrap">
+        <button data-tab="settings" class="tab-btn px-3 sm:px-4 py-2 rounded-t-xl font-bold text-xs sm:text-sm bg-slate-900/60 text-slate-400 hover:text-slate-200 border-t border-x border-transparent transition whitespace-nowrap w-[230px]">
           ⚙️ 統計・設定
         </button>
       </nav>
@@ -134,7 +134,7 @@
             <button id="btn-upg-center" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-semibold">🎯 中央</button>
             <button id="btn-upg-zoom-in" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold" title="拡大">＋</button>
             <button id="btn-upg-zoom-out" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold" title="縮小">－</button>
-            <button id="btn-upg-buy-cheapest" class="px-2 py-1 rounded-lg bg-cyan-900/60 hover:bg-cyan-800/70 border border-cyan-500/40 text-cyan-200 font-semibold">⚡ 最安連続強化</button>
+            <button id="btn-upg-buy-cheapest" class="px-2 py-1 rounded-lg bg-cyan-900/60 hover:bg-cyan-800/70 border border-cyan-500/40 text-cyan-200 font-semibold">⚡ 最安強化</button>
             <button id="btn-upg-autobuy-toggle" class="hidden px-2 py-1 rounded-lg bg-emerald-900/60 border border-emerald-500/40 text-emerald-200 font-semibold">🤖 自動: ON</button>
           </div>
           <div class="hidden md:flex items-center gap-2 text-slate-400">
@@ -183,7 +183,7 @@
       <!-- タブコンテンツ2: 転生・転生ツリー (50種類) -->
       <div id="tab-content-rebirth" class="tab-content hidden flex-1 flex flex-col relative overflow-hidden">
         <!-- 転生実行バナー -->
-        <div class="px-2.5 py-1.5 sm:p-3 bg-gradient-to-r from-purple-950/90 via-slate-900 to-indigo-950/90 border-b border-purple-500/30 flex flex-wrap items-center justify-between gap-1.5 sm:gap-3 z-10">
+        <div class="px-2.5 py-1.5 sm:p-3 bg-gradient-to-r from-purple-950/90 via-slate-900 to-indigo-950/90 border-b border-purple-500/30 flex flex-wrap items-center gap-1.5 sm:gap-3 z-10">
           <div class="min-w-0">
             <div class="flex items-center gap-1.5 flex-wrap">
               <h2 class="font-black text-xs sm:text-base text-purple-300">🌌 次元転生</h2>
@@ -193,10 +193,11 @@
               必要累計スコア: <span id="reb-req-text" class="text-cyan-300 font-bold">100.00T</span>
             </p>
           </div>
-          <div class="flex items-center gap-1 sm:gap-2">
+          <div class="flex items-center gap-1 sm:gap-2 grow">
             <button id="btn-reb-center" class="px-2 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200">🎯 中央</button>
             <button id="btn-reb-zoom-in" class="px-2 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200" title="拡大">＋</button>
             <button id="btn-reb-zoom-out" class="px-2 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200" title="縮小">－</button>
+            <button id="btn-reb-buy-cheapest" class="px-2 py-1.5 rounded-xl bg-purple-900/60 hover:bg-purple-800/70 border border-purple-500/40 text-purple-200 text-xs font-bold mr-auto">⚡ 最安習得</button>
             <button id="btn-do-rebirth" disabled class="px-3 py-1.5 sm:px-4 sm:py-2 rounded-xl bg-gradient-to-r from-purple-600 to-fuchsia-600 hover:from-purple-500 hover:to-fuchsia-500 disabled:from-slate-800 disabled:to-slate-800 disabled:text-slate-500 text-white font-black text-xs sm:text-sm shadow-lg transition">
               転生 (+<span id="reb-gain-text">0</span> RP)
             </button>
@@ -316,6 +317,7 @@
     </div>
   </div>
 
+<script src="../main.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

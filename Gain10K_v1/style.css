@@ -1,0 +1,171 @@
+:root {
+    --bg-washi: #f7f3e8;
+    --bg-tatami: #c5cfa0;
+    --wood-dark: #4a3525;
+    --wood-light: #7c583a;
+    --accent-gold: #d4a338;
+    --accent-red: #b83b2b;
+}
+
+html,
+body {
+    height: 100vh;
+    height: 100dvh;
+    max-height: 100vh;
+    max-height: 100dvh;
+    overflow: hidden;
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    font-family: 'Zen Maru Gothic', sans-serif;
+    background-color: var(--bg-washi);
+    color: var(--wood-dark);
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: manipulation;
+}
+
+.font-mincho {
+    font-family: 'Shippori Mincho', serif;
+}
+
+/* カスタムスクロールバー */
+::-webkit-scrollbar {
+    width: 6px;
+}
+
+::-webkit-scrollbar-track {
+    background: rgba(74, 53, 37, 0.08);
+    border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb {
+    background: rgba(74, 53, 37, 0.3);
+    border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background: rgba(74, 53, 37, 0.5);
+}
+
+/* ショップリストのスクロール縦揺れ・レイアウトシフト防止 */
+#shop-list {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+    contain: layout paint;
+    -webkit-overflow-scrolling: touch;
+    transform: translateZ(0);
+}
+
+#shop-list>div {
+    contain: content;
+}
+
+/* Canvasエリアのカーソル制御 */
+#game-canvas {
+    cursor: none;
+    touch-action: none;
+    border-radius: 0.75rem;
+    box-shadow: inset 0 4px 16px rgba(40, 28, 16, 0.35), 0 4px 12px rgba(74, 53, 37, 0.15);
+}
+
+/* 和紙風テクスチャ背景 */
+.washi-panel {
+    background-color: #fcfaf2;
+    background-image: radial-gradient(rgba(124, 88, 58, 0.06) 1px, transparent 0);
+    background-size: 16px 16px;
+    border: 2px solid #d8cbb8;
+    box-shadow: 0 4px 10px rgba(74, 53, 37, 0.08);
+}
+
+/* ボタンの立体感とホバー */
+.wa-btn {
+    transition: all 0.15s cubic-bezier(0.25, 0.8, 0.25, 1);
+    border-bottom: 3px solid rgba(0, 0, 0, 0.25);
+}
+
+.wa-btn:active:not(:disabled) {
+    transform: translateY(2px);
+    border-bottom-width: 1px;
+}
+
+.wa-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+    filter: grayscale(0.4);
+}
+
+/* タブのアクティブ状態 */
+.tab-active {
+    background-color: #4a3525;
+    color: #fcfaf2;
+    border-color: #4a3525;
+}
+
+/* トースト通知アニメーション */
+@keyframes fadeSlideUp {
+    0% {
+        opacity: 0;
+        transform: translateY(12px);
+    }
+
+    15% {
+        opacity: 1;
+        transform: translateY(0);
+    }
+
+    85% {
+        opacity: 1;
+        transform: translateY(0);
+    }
+
+    100% {
+        opacity: 0;
+        transform: translateY(-8px);
+    }
+}
+
+.toast-anim {
+    animation: fadeSlideUp 2.8s ease forwards;
+}
+
+/* 音量スライダーの和風スタイル */
+input[type="range"].wa-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    background: rgba(252, 250, 242, 0.25);
+    height: 5px;
+    border-radius: 999px;
+    outline: none;
+    cursor: pointer;
+}
+
+input[type="range"].wa-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #d4a338;
+    border: 2px solid #fcfaf2;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+    cursor: pointer;
+    transition: transform 0.1s;
+}
+
+input[type="range"].wa-slider::-webkit-slider-thumb:hover {
+    transform: scale(1.15);
+}
+
+input[type="range"].wa-slider::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #d4a338;
+    border: 2px solid #fcfaf2;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+    cursor: pointer;
+}

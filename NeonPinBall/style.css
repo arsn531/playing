@@ -19,6 +19,10 @@ body {
     width: 100vw;
 }
 
+button {
+    cursor: pointer;
+}
+
 /* カスタムスクロールバー */
 ::-webkit-scrollbar {
     width: 6px;

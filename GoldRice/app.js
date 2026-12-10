@@ -1,6 +1,6 @@
 /**
  * 黄金の稲穂：収穫インクリメンタル
- * HTML5 Canvas + バッチ高速収穫処理 + 18段階稲進化 + 20ノードスキルツリー + 50種類実績 + プレステージ
+ * HTML5 Canvas + バッチ高速収穫処理 + 稲進化 + ノードスキルツリー + 実績 + プレステージ
  */
 
 // ==========================================
@@ -392,7 +392,7 @@ window.addEventListener("pointerdown", unlockAudioOnFirstGesture);
 window.addEventListener("keydown", unlockAudioOnFirstGesture);
 
 // ==========================================
-// 2. マスターデータ定義 (全18種の稲品種・全20ノードスキル・転生・実績50種)
+// 2. マスターデータ定義
 // ==========================================
 
 const RICE_SPECIES = [
@@ -413,7 +413,17 @@ const RICE_SPECIES = [
     { name: "虚空の星辰米", baseHp: 35000000, baseValue: 9500000000, color: "#a78bfa", earColor: "#ede9fe" },
     { name: "永劫の輪廻米", baseHp: 130000000, baseValue: 60000000000, color: "#fb7185", earColor: "#ffe4e6" },
     { name: "次元超越・極光米", baseHp: 500000000, baseValue: 400000000000, color: "#22d3ee", earColor: "#cffafe" },
-    { name: "宇宙創成・究極神稲", baseHp: 2000000000, baseValue: 3000000000000, color: "#facc15", earColor: "#ffffff" }
+    { name: "宇宙創成・究極神稲", baseHp: 2000000000, baseValue: 3000000000000, color: "#facc15", earColor: "#ffffff" },
+    { name: "太古の霊峰米", baseHp: 8500000000, baseValue: 22000000000000, color: "#34d399", earColor: "#d1fae5" },
+    { name: "蓬莱の仙境米", baseHp: 36000000000, baseValue: 160000000000000, color: "#60a5fa", earColor: "#dbeafe" },
+    { name: "日月星辰の調和米", baseHp: 150000000000, baseValue: 1200000000000000, color: "#f472b6", earColor: "#fce7f3" },
+    { name: "時空超越・白銀稲", baseHp: 650000000000, baseValue: 9000000000000000, color: "#e2e8f0", earColor: "#ffffff" },
+    { name: "混沌創世・黒曜稲", baseHp: 2800000000000, baseValue: 70000000000000000, color: "#94a3b8", earColor: "#f8fafc" },
+    { name: "天界の涅槃神穀", baseHp: 12000000000000, baseValue: 550000000000000000, color: "#fde047", earColor: "#fefce8" },
+    { name: "森羅万象・真髄米", baseHp: 52000000000000, baseValue: 4500000000000000000, color: "#a3e635", earColor: "#ecfccb" },
+    { name: "多元宇宙・境界稲", baseHp: 230000000000000, baseValue: 38000000000000000000, color: "#38bdf8", earColor: "#f0f9ff" },
+    { name: "無限回廊・久遠米", baseHp: 1000000000000000, baseValue: 320000000000000000000, color: "#e879f9", earColor: "#fdf4ff" },
+    { name: "絶対神域・真理の黄金穂", baseHp: 4500000000000000, baseValue: 2800000000000000000000, color: "#fbbf24", earColor: "#ffffff" }
 ];
 
 const MAX_GRADE_PER_SPECIES = 5;
@@ -425,12 +435,12 @@ const SKILL_NODES = [
         title: "品種改良・等級昇格",
         category: "稲の進化",
         x: 0, y: 0,
-        maxLevel: (RICE_SPECIES.length * MAX_GRADE_PER_SPECIES) - 1,
+        maxLevel: Infinity,
         baseCost: 15,
         costMult: 1.55,
         parent: null,
         icon: "🌾",
-        desc: "稲のグレードを+1上昇させ、売値を大幅に高めます。グレード5で強化すると次の品種のグレード1に進化（体力が上昇）します。",
+        desc: "稲のグレードを+1上昇させ、売値を大幅に高めます。グレード5で強化すると次の品種のグレード1に進化（体力が上昇）します。最高品種到達後は5グレードごとに体力が上昇し無限に強化できます。",
         effectText: (lv) => {
             const info = getRiceStatsFromTotalTier(lv);
             return `${info.name} (G${info.grade}) / 売値 ${formatNumber(info.value)}円`;
@@ -489,6 +499,45 @@ const SKILL_NODES = [
         desc: "高体力の上位品種を断ち切るため、最終攻撃力をさらに乗算強化します。",
         effectText: (lv) => `極限攻撃倍率: ×${(1 + lv * 0.6).toFixed(2)}`
     },
+    {
+        id: "crimson_blade",
+        title: "紅蓮の妖刀鎌",
+        category: "極限攻撃",
+        x: -640, y: -190,
+        maxLevel: 35,
+        baseCost: 250000,
+        costMult: 1.9,
+        parent: "god_slayer_edge",
+        icon: "🗡️",
+        desc: "燃え盛る刃が稲穂を一刀両断し、基本ダメージに大きな加算ボーナスを与えます。",
+        effectText: (lv) => `追加基本ダメージ: +${formatNumber(lv * 25)}`
+    },
+    {
+        id: "fatal_execution",
+        title: "必殺・天衣無縫",
+        category: "会心",
+        x: -490, y: -230,
+        maxLevel: 25,
+        baseCost: 45000,
+        costMult: 1.8,
+        parent: "crit_mastery",
+        icon: "💫",
+        desc: "会心の一撃の威力倍率をさらに引き上げます。",
+        effectText: (lv) => `会心倍率: ${(3.0 + lv * 0.25).toFixed(2)} 倍`
+    },
+    {
+        id: "infinity_edge",
+        title: "無窮の星砕き",
+        category: "極限攻撃",
+        x: -790, y: -110,
+        maxLevel: 30,
+        baseCost: 15000000,
+        costMult: 2.1,
+        parent: "crimson_blade",
+        icon: "🌌",
+        desc: "星々をも断つ究極の切れ味により、最終攻撃力を大幅に乗算強化します。",
+        effectText: (lv) => `星砕き倍率: ×${(1 + lv * 1.2).toFixed(2)}`
+    },
 
     // 右上ツリー（攻撃速度・手数）
     {
@@ -529,6 +578,45 @@ const SKILL_NODES = [
         icon: "🔥",
         desc: "稲の体力を上回るダメージを与えた際、余剰ダメージが次の新しい稲にそのまま引き継がれます！",
         effectText: (lv) => lv > 0 ? "解放済み（余剰ダメージ貫通）" : "未解放"
+    },
+    {
+        id: "triple_slash",
+        title: "三連・燕返し",
+        category: "手数",
+        x: 490, y: -230,
+        maxLevel: 20,
+        baseCost: 40000,
+        costMult: 1.85,
+        parent: "double_strike",
+        icon: "🦅",
+        desc: "スイング時に確率でさらに+2回の連続斬撃を叩き込みます。",
+        effectText: (lv) => `三連撃発生率: ${Math.min(100, lv * 5)}%`
+    },
+    {
+        id: "phantom_afterimage",
+        title: "残像の分身刃",
+        category: "攻撃速度",
+        x: 490, y: -110,
+        maxLevel: 25,
+        baseCost: 85000,
+        costMult: 1.9,
+        parent: "swing_speed",
+        icon: "👥",
+        desc: "目にも留まらぬ残像が同時に斬りつけ、スイング毎の攻撃回数を底上げします。",
+        effectText: (lv) => `攻撃手数倍率: ×${(1 + lv * 0.12).toFixed(2)}`
+    },
+    {
+        id: "overdrive_reap",
+        title: "神域・零距離連斬",
+        category: "手数",
+        x: 650, y: -170,
+        maxLevel: 25,
+        baseCost: 5000000,
+        costMult: 2.05,
+        parent: "phantom_afterimage",
+        icon: "☄️",
+        desc: "限界を超えた高速連撃により、最終攻撃手数をさらに乗算強化します。",
+        effectText: (lv) => `連斬倍率: ×${(1 + lv * 0.25).toFixed(2)}`
     },
 
     // 上部ツリー（同時収穫本数増加・広範囲刈り取り）
@@ -571,6 +659,45 @@ const SKILL_NODES = [
         desc: "神風の如き広域斬撃により、同時収穫する稲の総数を+5株ずつ爆発的に増やします。",
         effectText: (lv) => `広域同時収穫: +${lv * 5} 株 (合計 ${getSimultaneousCount()} 株)`
     },
+    {
+        id: "mega_harvester",
+        title: "超大型コンバイン",
+        category: "大量収穫",
+        x: -180, y: -430,
+        maxLevel: 15,
+        baseCost: 850000,
+        costMult: 2.5,
+        parent: "combine_harvester",
+        icon: "🚛",
+        desc: "超広幅の刈り取り機構で同時収穫本数を+10株ずつ増やします。",
+        effectText: (lv) => `超大型同時収穫: +${lv * 10} 株 (合計 ${getSimultaneousCount()} 株)`
+    },
+    {
+        id: "typhoon_reaper",
+        title: "神風・大旋風刈り",
+        category: "大量収穫",
+        x: 180, y: -430,
+        maxLevel: 15,
+        baseCost: 1200000,
+        costMult: 2.6,
+        parent: "field_storm",
+        icon: "🌪️",
+        desc: "巨大な竜巻が田んぼ一帯を巻き込み、同時収穫本数を+15株ずつ増やします。",
+        effectText: (lv) => `大旋風同時収穫: +${lv * 15} 株 (合計 ${getSimultaneousCount()} 株)`
+    },
+    {
+        id: "world_harvest",
+        title: "万頃一括収穫陣",
+        category: "大量収穫",
+        x: 0, y: -530,
+        maxLevel: 20,
+        baseCost: 25000000,
+        costMult: 2.8,
+        parent: "typhoon_reaper",
+        icon: "🌐",
+        desc: "農園全体を覆う結界陣で、同時収穫本数に強力な乗算ボーナスを与えます。",
+        effectText: (lv) => `同時収穫倍率: ×${(1 + lv * 0.25).toFixed(2)} (合計 ${getSimultaneousCount()} 株)`
+    },
 
     // 左下ツリー（売値倍率・特殊収入）
     {
@@ -611,6 +738,45 @@ const SKILL_NODES = [
         icon: "👑",
         desc: "ブランド価値を極限まで高め、全ての稲の売値をさらに乗算強化します。",
         effectText: (lv) => `極み売値倍率: ×${(1 + lv * 0.5).toFixed(2)}`
+    },
+    {
+        id: "merchant_guild",
+        title: "天下御免の米問屋",
+        category: "売値倍率",
+        x: -630, y: 190,
+        maxLevel: 35,
+        baseCost: 300000,
+        costMult: 1.85,
+        parent: "imperial_brand",
+        icon: "🏯",
+        desc: "全国へ販路を拡大し、全ての稲の売値をさらに乗算強化します。",
+        effectText: (lv) => `問屋売値倍率: ×${(1 + lv * 0.75).toFixed(2)}`
+    },
+    {
+        id: "miracle_harvest",
+        title: "奇跡の黄金豊穣祭",
+        category: "特殊収入",
+        x: -480, y: 260,
+        maxLevel: 20,
+        baseCost: 180000,
+        costMult: 1.8,
+        parent: "golden_grain",
+        icon: "🎊",
+        desc: "「大豊作」発生時の売値倍率（初期2.5倍）をさらに引き上げます。",
+        effectText: (lv) => `大豊作倍率: ${(2.5 + lv * 0.35).toFixed(2)} 倍`
+    },
+    {
+        id: "celestial_tribute",
+        title: "天上界への神饌奉納",
+        category: "売値倍率",
+        x: -780, y: 120,
+        maxLevel: 30,
+        baseCost: 20000000,
+        costMult: 2.1,
+        parent: "merchant_guild",
+        icon: "⛩️",
+        desc: "神々へ捧げる至高の米として、売値に絶大な乗算ボーナスを与えます。",
+        effectText: (lv) => `神饌売値倍率: ×${(1 + lv * 1.5).toFixed(2)}`
     },
 
     // 下部ツリー（制限時間・バックグラウンド収穫）
@@ -653,6 +819,45 @@ const SKILL_NODES = [
         desc: "自動案山子のバックグラウンド収穫効率をさらに高め、待機中も莫大な資金を稼ぎ出します。",
         effectText: (lv) => `合計バックグラウンド効率: ${getBackgroundEfficiencyPercent()}% DPS`
     },
+    {
+        id: "eternal_sunset",
+        title: "黄昏の時止め砂時計",
+        category: "制限時間",
+        x: 0, y: 420,
+        maxLevel: 20,
+        baseCost: 150000,
+        costMult: 1.9,
+        parent: "extend_time",
+        icon: "⌛",
+        desc: "時の流れを緩やかにし、制限時間を1レベルにつき+3.0秒延長します。",
+        effectText: (lv) => `制限時間: ${getMaxRunTime().toFixed(1)} 秒`
+    },
+    {
+        id: "guardian_deity",
+        title: "田の神の自動守護",
+        category: "バックグラウンド",
+        x: -180, y: 440,
+        maxLevel: 15,
+        baseCost: 600000,
+        costMult: 2.3,
+        parent: "scarecrow_auto",
+        icon: "🗿",
+        desc: "田の神の加護により、バックグラウンド収穫効率をさらに大きく引き上げます。",
+        effectText: (lv) => `合計バックグラウンド効率: ${getBackgroundEfficiencyPercent()}% DPS`
+    },
+    {
+        id: "autonomous_farm",
+        title: "完全自律・神代農園",
+        category: "バックグラウンド",
+        x: 180, y: 440,
+        maxLevel: 15,
+        baseCost: 12000000,
+        costMult: 2.5,
+        parent: "spirit_harvester",
+        icon: "🏯",
+        desc: "待機中も全力稼働に匹敵する速度で自動収穫を行う究極の自律農園です。",
+        effectText: (lv) => `合計バックグラウンド効率: ${getBackgroundEfficiencyPercent()}% DPS`
+    },
 
     // 右下ツリー（操作強化・連鎖・転生支援）
     {
@@ -693,9 +898,62 @@ const SKILL_NODES = [
         icon: "🔮",
         desc: "所持している稲魂1つあたりの攻撃力・売値ボーナスをさらに強化します。",
         effectText: (lv) => `稲魂1魂あたりの効果: +${20 + lv * 4}%`
-    }
+    },
+    {
+        id: "gale_fingertips",
+        title: "神速・千手刈り",
+        category: "操作強化",
+        x: 480, y: 260,
+        maxLevel: 25,
+        baseCost: 90000,
+        costMult: 1.75,
+        parent: "active_slash",
+        icon: "🖐️",
+        desc: "クリック・なぞり操作時の直接ダメージ倍率を大幅に強化します。",
+        effectText: (lv) => `手刈り直接ダメ倍率: ×${(1 + lv * 0.4).toFixed(2)}`
+    },
+    {
+        id: "thunder_storm_chain",
+        title: "轟雷・連鎖天罰",
+        category: "連鎖",
+        x: 630, y: 190,
+        maxLevel: 20,
+        baseCost: 450000,
+        costMult: 1.95,
+        parent: "chain_lightning",
+        icon: "⚡",
+        desc: "連鎖収穫が発生した際、追加で収穫されるセット数が+1ずつ増加します。",
+        effectText: (lv) => `連鎖時の追加収穫セット: +${1 + lv} 回分`
+    },
+    {
+        id: "astral_soul_link",
+        title: "星霊と稲魂の結束",
+        category: "転生支援",
+        x: 780, y: 120,
+        maxLevel: 20,
+        baseCost: 18000000,
+        costMult: 2.15,
+        parent: "soul_resonance",
+        icon: "💠",
+        desc: "稲魂1つあたりの攻撃力・売値ボーナスをさらに+6%ずつ上乗せします。",
+        effectText: (lv) => `稲魂1魂あたりの効果: +${20 + (state.skills.soul_resonance || 0) * 4 + lv * 6}%`
+    },
+    {
+        id: "golden_harmony",
+        title: "五穀豊穣の極意",
+        category: "総合強化",
+        x: 630, y: 0,
+        maxLevel: 25,
+        baseCost: 30000000,
+        costMult: 2.2,
+        parent: "soul_resonance",
+        icon: "☀️",
+        desc: "天地自然の調和により、攻撃力と売値の両方を同時に乗算強化します。",
+        effectText: (lv) => `攻撃＆売値倍率: ×${(1 + lv * 0.45).toFixed(2)}`
+     }
 ];
 
+// 転生強化
 const PRESTIGE_UPGRADES = [
     {
         id: "p_start_money",
@@ -732,6 +990,150 @@ const PRESTIGE_UPGRADES = [
         costMult: 2,
         desc: "稲の売値を永続的に乗算強化します。",
         effectText: (lv) => `売値倍率: ×${(1 + lv * 0.5).toFixed(1)}`
+    },
+    {
+        id: "p_swing_speed",
+        title: "神風の振り抜き",
+        maxLevel: 20,
+        baseCost: 3,
+        costMult: 2.2,
+        desc: "鎌の振り速度を永続的に高め、攻撃間隔を短縮します。",
+        effectText: (lv) => `攻撃間隔倍率: ×${Math.pow(0.92, lv).toFixed(2)}`
+    },
+    {
+        id: "p_sim_count",
+        title: "千手観音の刈り鎌",
+        maxLevel: 25,
+        baseCost: 4,
+        costMult: 2.3,
+        desc: "1回のスイングでの同時収穫本数を永続的に加算します。",
+        effectText: (lv) => `同時収穫: +${lv * 2} 株`
+    },
+    {
+        id: "p_crit_chance",
+        title: "鋭敏なる剣気",
+        maxLevel: 15,
+        baseCost: 3,
+        costMult: 2.1,
+        desc: "会心の一撃の発生率を永続的に底上げします。",
+        effectText: (lv) => `会心率: +${lv * 3}%`
+    },
+    {
+        id: "p_crit_mult",
+        title: "破邪の一閃",
+        maxLevel: 25,
+        baseCost: 5,
+        costMult: 2.2,
+        desc: "会心の一撃のダメージ倍率を永続的に強化します。",
+        effectText: (lv) => `会心倍率: +${(lv * 0.5).toFixed(1)} 倍`
+    },
+    {
+        id: "p_golden_chance",
+        title: "黄金の稲霊",
+        maxLevel: 15,
+        baseCost: 4,
+        costMult: 2.1,
+        desc: "「大豊作」の発生確率を永続的に底上げします。",
+        effectText: (lv) => `大豊作確率: +${lv * 3}%`
+    },
+    {
+        id: "p_golden_mult",
+        title: "万倍返しの籾殻",
+        maxLevel: 25,
+        baseCost: 6,
+        costMult: 2.3,
+        desc: "「大豊作」発生時の売値倍率を永続的に引き上げます。",
+        effectText: (lv) => `大豊作倍率: +${(lv * 0.6).toFixed(1)} 倍`
+    },
+    {
+        id: "p_chain_chance",
+        title: "天雷の連鎖",
+        maxLevel: 15,
+        baseCost: 8,
+        costMult: 2.3,
+        desc: "連鎖収穫の発生確率を永続的に底上げします。",
+        effectText: (lv) => `連鎖収穫率: +${lv * 2}%`
+    },
+    {
+        id: "p_chain_count",
+        title: "轟雷の余波",
+        maxLevel: 15,
+        baseCost: 15,
+        costMult: 2.5,
+        desc: "連鎖収穫発生時の追加収穫セット数を永続的に増やします。",
+        effectText: (lv) => `連鎖追加セット: +${lv} 回分`
+    },
+    {
+        id: "p_active_power",
+        title: "匠の手さばき",
+        maxLevel: 25,
+        baseCost: 3,
+        costMult: 2.0,
+        desc: "画面タップ・なぞり操作の時間短縮量と直接ダメージを永続強化します。",
+        effectText: (lv) => `短縮 +${(lv * 0.08).toFixed(2)}秒 / 手刈りダメ ×${(1 + lv * 0.5).toFixed(1)}`
+    },
+    {
+        id: "p_bg_eff",
+        title: "守護案山子の秘術",
+        maxLevel: 20,
+        baseCost: 5,
+        costMult: 2.2,
+        desc: "自動案山子のバックグラウンド収穫効率を永続的に引き上げます。",
+        effectText: (lv) => `待機効率: +${lv * 15}% DPS`
+    },
+    {
+        id: "p_seed_power",
+        title: "稲魂の結晶化",
+        maxLevel: 25,
+        baseCost: 10,
+        costMult: 2.4,
+        desc: "所持している稲魂1つあたりの攻撃力・売値ボーナスを永続強化します。",
+        effectText: (lv) => `稲魂1魂あたり: +${lv * 8}%`
+    },
+    {
+        id: "p_cost_discount",
+        title: "古の農具鍛冶",
+        maxLevel: 15,
+        baseCost: 12,
+        costMult: 2.6,
+        desc: "通常スキルツリーの強化コストを永続的に割引します。",
+        effectText: (lv) => `スキルコスト: -${Math.min(75, lv * 5)}%`
+    },
+    {
+        id: "p_double_slash",
+        title: "残心の二の太刀",
+        maxLevel: 20,
+        baseCost: 7,
+        costMult: 2.2,
+        desc: "自動スイング時の追加斬撃発生率を永続的に高めます。",
+        effectText: (lv) => `追加斬撃率: +${lv * 4}%`
+    },
+    {
+        id: "p_sim_mult",
+        title: "神域の広域結界",
+        maxLevel: 20,
+        baseCost: 25,
+        costMult: 2.5,
+        desc: "同時収穫本数に永続的な乗算ボーナスを与えます。",
+        effectText: (lv) => `同時収穫倍率: ×${(1 + lv * 0.2).toFixed(2)}`
+    },
+    {
+        id: "p_seed_gain",
+        title: "輪廻の収穫祭",
+        maxLevel: 20,
+        baseCost: 30,
+        costMult: 2.6,
+        desc: "転生時に獲得できる「稲魂」の量を永続的に増加させます。",
+        effectText: (lv) => `獲得稲魂倍率: ×${(1 + lv * 0.25).toFixed(2)}`
+    },
+    {
+        id: "p_omni_blessing",
+        title: "天照・豊穣の極意",
+        maxLevel: 30,
+        baseCost: 50,
+        costMult: 2.8,
+        desc: "攻撃力と売値の両方を同時に永続乗算強化する究極の祝福です。",
+        effectText: (lv) => `攻撃＆売値倍率: ×${(1 + lv * 0.6).toFixed(1)}`
     }
 ];
 
@@ -800,7 +1202,71 @@ const ACHIEVEMENTS = [
     { id: "sp_crit10", icon: "💥", title: "会心の一撃", desc: "会心を累計 10 回発生させる", check: s => (s.totalCrits || 0) >= 10 },
     { id: "sp_crit200", icon: "☄️", title: "一閃の剣豪", desc: "会心を累計 200 回発生させる", check: s => (s.totalCrits || 0) >= 200 },
     { id: "sp_run100", icon: "🏆", title: "一回の収穫で100株", desc: "1回の制限時間内に100株以上収穫", check: s => (s.bestRunHarvest || 0) >= 100 },
-    { id: "sp_time30", icon: "⏳", title: "黄昏の支配者", desc: "最大制限時間が 30.0 秒以上に到達", check: s => getMaxRunTimeFromState(s) >= 30 }
+    { id: "sp_time30", icon: "⏳", title: "黄昏の支配者", desc: "最大制限時間が 30.0 秒以上に到達", check: s => getMaxRunTimeFromState(s) >= 30 },
+
+    // 51-60: 累計収穫数（上位）
+    { id: "harv_10m", icon: "🌠", title: "千万株の星海農家", desc: "稲を累計 1,000万 株収穫する", check: s => s.totalHarvested >= 10000000 },
+    { id: "harv_50m", icon: "🪐", title: "五千万株の銀河開拓者", desc: "稲を累計 5,000万 株収穫する", check: s => s.totalHarvested >= 50000000 },
+    { id: "harv_250m", icon: "☀️", title: "二億五千万株の恒星王", desc: "稲を累計 2億5,000万 株収穫する", check: s => s.totalHarvested >= 250000000 },
+    { id: "harv_1b", icon: "🌌", title: "十億株の宇宙農神", desc: "稲を累計 10億 株収穫する", check: s => s.totalHarvested >= 1000000000 },
+    { id: "harv_10b", icon: "♾️", title: "百億株の無限刈り手", desc: "稲を累計 100億 株収穫する", check: s => s.totalHarvested >= 10000000000 },
+    { id: "harv_100b", icon: "💠", title: "千億株の次元収穫者", desc: "稲を累計 1,000億 株収穫する", check: s => s.totalHarvested >= 100000000000 },
+    { id: "harv_1t", icon: "👑", title: "一兆株の豊穣絶対神", desc: "稲を累計 1兆 株収穫する", check: s => s.totalHarvested >= 1000000000000 },
+    { id: "sp_run1k", icon: "🔥", title: "一回の収穫で1,000株", desc: "1回の制限時間内に 1,000 株以上収穫", check: s => (s.bestRunHarvest || 0) >= 1000 },
+    { id: "sp_run10k", icon: "⚡", title: "一回の収穫で1万株", desc: "1回の制限時間内に 1万 株以上収穫", check: s => (s.bestRunHarvest || 0) >= 10000 },
+    { id: "sp_run1m", icon: "🌪️", title: "一回の収穫で100万株", desc: "1回の制限時間内に 100万 株以上収穫", check: s => (s.bestRunHarvest || 0) >= 1000000 },
+
+    // 61-70: 累計獲得資金（上位）
+    { id: "mon_1g", icon: "🏛️", title: "一垓円の銀河金融王", desc: "累計獲得資金 1垓 円達成", check: s => s.lifetimeMoney >= 1e20 },
+    { id: "mon_100g", icon: "🌠", title: "百垓円の星雲支配者", desc: "累計獲得資金 100垓 円達成", check: s => s.lifetimeMoney >= 1e22 },
+    { id: "mon_1j", icon: "🌌", title: "一𥝱円の宇宙大帝", desc: "累計獲得資金 1𥝱 円達成", check: s => s.lifetimeMoney >= 1e24 },
+    { id: "mon_100j", icon: "⚜️", title: "百𥝱円の次元覇王", desc: "累計獲得資金 100𥝱 円達成", check: s => s.lifetimeMoney >= 1e26 },
+    { id: "mon_1e28", icon: "🔮", title: "一万𥝱円の真理探究者", desc: "累計獲得資金 1.00e28 円達成", check: s => s.lifetimeMoney >= 1e28 },
+    { id: "mon_1e31", icon: "☀️", title: "超新星クラスの米富豪", desc: "累計獲得資金 1.00e31 円達成", check: s => s.lifetimeMoney >= 1e31 },
+    { id: "mon_1e34", icon: "🐉", title: "神話級・黄金竜の蔵", desc: "累計獲得資金 1.00e34 円達成", check: s => s.lifetimeMoney >= 1e34 },
+    { id: "mon_1e37", icon: "⛩️", title: "天上界の無限奉納主", desc: "累計獲得資金 1.00e37 円達成", check: s => s.lifetimeMoney >= 1e37 },
+    { id: "mon_1e40", icon: "🌟", title: "多元宇宙の経済創造主", desc: "累計獲得資金 1.00e40 円達成", check: s => s.lifetimeMoney >= 1e40 },
+    { id: "mon_1e44", icon: "👑", title: "終焉と創世の黄金神", desc: "累計獲得資金 1.00e44 円達成", check: s => s.lifetimeMoney >= 1e44 },
+
+    // 71-80: 新規追加10品種の到達実績
+    { id: "sp_18", icon: "⛰️", title: "太古の霊峰への登頂", desc: "「太古の霊峰米」に到達する", check: s => getSpeciesIndex(s) >= 18 },
+    { id: "sp_19", icon: "🏝️", title: "蓬莱の仙境に迷い込む", desc: "「蓬莱の仙境米」に到達する", check: s => getSpeciesIndex(s) >= 19 },
+    { id: "sp_20", icon: "🌓", title: "日月星辰の理", desc: "「日月星辰の調和米」に到達する", check: s => getSpeciesIndex(s) >= 20 },
+    { id: "sp_21", icon: "🤍", title: "時空を超える白銀の輝き", desc: "「時空超越・白銀稲」に到達する", check: s => getSpeciesIndex(s) >= 21 },
+    { id: "sp_22", icon: "🖤", title: "混沌を統べる黒曜の穂", desc: "「混沌創世・黒曜稲」に到達する", check: s => getSpeciesIndex(s) >= 22 },
+    { id: "sp_23", icon: "🪷", title: "天界の涅槃に至る", desc: "「天界の涅槃神穀」に到達する", check: s => getSpeciesIndex(s) >= 23 },
+    { id: "sp_24", icon: "🌿", title: "森羅万象の真髄を悟る", desc: "「森羅万象・真髄米」に到達する", check: s => getSpeciesIndex(s) >= 24 },
+    { id: "sp_25", icon: "🌀", title: "多元宇宙の境界突破", desc: "「多元宇宙・境界稲」に到達する", check: s => getSpeciesIndex(s) >= 25 },
+    { id: "sp_26", icon: "⏳", title: "無限回廊の久遠なる実り", desc: "「無限回廊・久遠米」に到達する", check: s => getSpeciesIndex(s) >= 26 },
+    { id: "sp_27", icon: "🔱", title: "絶対神域の到達者", desc: "最高品種「絶対神域・真理の黄金穂」到達", check: s => getSpeciesIndex(s) >= 27 },
+
+    // 81-90: スキルツリー＆ステータス極限
+    { id: "sk_400", icon: "📚", title: "大賢者の農法書", desc: "スキル合計レベル 400 達成", check: s => getTotalSkillLevels(s) >= 400 },
+    { id: "sk_600", icon: "🏛️", title: "神代農学の完成", desc: "スキル合計レベル 600 達成", check: s => getTotalSkillLevels(s) >= 600 },
+    { id: "sk_800", icon: "👑", title: "全知全能の農耕神", desc: "スキル合計レベル 800 達成", check: s => getTotalSkillLevels(s) >= 800 },
+    { id: "sk_multi100", icon: "🌾", title: "百株一斉刈り", desc: "同時収穫本数が 100 株以上に到達", check: s => getSimultaneousCountFromState(s) >= 100 },
+    { id: "sk_multi500", icon: "🚜", title: "五百株大収穫陣", desc: "同時収穫本数が 500 株以上に到達", check: s => getSimultaneousCountFromState(s) >= 500 },
+    { id: "sk_multi1500", icon: "🌐", title: "千五百株・万頃一閃", desc: "同時収穫本数が 1,500 株以上に到達", check: s => getSimultaneousCountFromState(s) >= 1500 },
+    { id: "sk_speed_max", icon: "⚡", title: "光速の鎌さばき", desc: "「神速の刈り取り」を最大レベルにする", check: s => (s.skills.swing_speed || 0) >= 35 },
+    { id: "sk_crit_100", icon: "💥", title: "百発百中の会心", desc: "「秘伝・一閃」を最大レベルにする", check: s => (s.skills.crit_mastery || 0) >= 25 },
+    { id: "sk_golden_100", icon: "✨", title: "常時・大豊作状態", desc: "「黄金の籾殻」を最大レベルにする", check: s => (s.skills.golden_grain || 0) >= 20 },
+    { id: "sp_time60", icon: "⌛", title: "永遠の夕暮れ", desc: "最大制限時間が 60.0 秒以上に到達", check: s => getMaxRunTimeFromState(s) >= 60 },
+
+    // 91-100: 転生・アクション・やり込み
+    { id: "pr_25", icon: "🌸", title: "二十五度の輪廻転生", desc: "25回目の転生を行う", check: s => s.prestigeCount >= 25 },
+    { id: "pr_50", icon: "🌕", title: "五十度の豊穣の祈り", desc: "50回目の転生を行う", check: s => s.prestigeCount >= 50 },
+    { id: "pr_100", icon: "⛩️", title: "百世を紡ぐ稲魂の守り人", desc: "100回目の転生を行う", check: s => s.prestigeCount >= 100 },
+    { id: "sd_10k", icon: "🔮", title: "一万魂の導き手", desc: "稲魂を 1万 魂以上所持する", check: s => s.seeds >= 10000 },
+    { id: "sd_100k", icon: "💠", title: "十万魂の星霊王", desc: "稲魂を 10万 魂以上所持する", check: s => s.seeds >= 100000 },
+    { id: "sd_1m", icon: "🌌", title: "百万魂の創世神", desc: "稲魂を 100万 魂以上所持する", check: s => s.seeds >= 1000000 },
+    { id: "sp_click2k", icon: "👆", title: "疾風怒濤の手刈り職人", desc: "手動クリック/なぞりを累計 2,000 回行う", check: s => (s.totalClicks || 0) >= 2000 },
+    { id: "sp_click10k", icon: "🖐️", title: "千手観音の刈り取り", desc: "手動クリック/なぞりを累計 10,000 回行う", check: s => (s.totalClicks || 0) >= 10000 },
+    { id: "sp_crit2k", icon: "🗡️", title: "二千閃の修羅", desc: "会心を累計 2,000 回発生させる", check: s => (s.totalCrits || 0) >= 2000 },
+    { id: "sp_crit10k", icon: "☄️", title: "一万閃の剣聖", desc: "会心を累計 10,000 回発生させる", check: s => (s.totalCrits || 0) >= 10000 },
+
+    // 101: 特殊やり込み実績
+    { id: "sp_kuzumai_1000j", icon: "❓", title: "どうやってここまで？", desc: "くず米 G1 の状態で所持米資金 1000𥝱 円に到達する", check: s => (s.skills.rice_evolution || 0) === 0 && s.money >= 1e27 },
+    { id: "sp_no_scarecrow_1000j", icon: "🚫", title: "自動化には頼らない", desc: "自動案山子システム未解放で所持米資金 1000𥝱 円に到達する", check: s => (s.skills.scarecrow_auto || 0) === 0 && s.money >= 1e27 },
 ];
 
 // ==========================================
@@ -874,6 +1340,10 @@ function formatNumber(num) {
         val /= 10000;
         unitIdx++;
     }
+    // 𥝱で4桁超えたら（10000𥝱以上＝1e28以上）e表記にする
+    if (unitIdx === units.length - 1 && val >= 10000) {
+        return num.toExponential(2).replace("+", "");
+    }
     return val.toFixed(2).replace(/\.00$/, "") + units[unitIdx];
 }
 
@@ -891,10 +1361,16 @@ function getUnlockedAchievementCount(s = state) {
 }
 
 function getSimultaneousCountFromState(s = state) {
-    return 1
+    const base = 1
         + (s.skills.wide_sickle || 0)
         + (s.skills.combine_harvester || 0) * 2
-        + (s.skills.field_storm || 0) * 5;
+        + (s.skills.field_storm || 0) * 5
+        + (s.skills.mega_harvester || 0) * 10
+        + (s.skills.typhoon_reaper || 0) * 15
+        + ((s.pUpgrades && s.pUpgrades.p_sim_count) || 0) * 2;
+    const mult = (1 + (s.skills.world_harvest || 0) * 0.25)
+        * (1 + ((s.pUpgrades && s.pUpgrades.p_sim_mult) || 0) * 0.2);
+    return Math.floor(base * mult);
 }
 
 function getSimultaneousCount() {
@@ -902,32 +1378,51 @@ function getSimultaneousCount() {
 }
 
 function getBackgroundEfficiencyPercent() {
-    const base = (state.skills.scarecrow_auto || 0) * 10;
+    const base = (state.skills.scarecrow_auto || 0) * 10
+        + (state.skills.guardian_deity || 0) * 25
+        + (state.skills.autonomous_farm || 0) * 60
+        + (state.pUpgrades.p_bg_eff || 0) * 15;
     if (base <= 0) return 0;
     const boost = 1 + (state.skills.spirit_harvester || 0) * 0.25;
     return Math.round(base * boost);
 }
 
 function getRiceStatsFromTotalTier(tierLevel) {
-    const clamped = Math.max(0, Math.min(tierLevel, (RICE_SPECIES.length * MAX_GRADE_PER_SPECIES) - 1));
-    const speciesIdx = Math.floor(clamped / MAX_GRADE_PER_SPECIES);
-    const grade = (clamped % MAX_GRADE_PER_SPECIES) + 1;
+    const safeTier = Math.max(0, Math.floor(tierLevel));
+    const normalMaxTier = (RICE_SPECIES.length * MAX_GRADE_PER_SPECIES) - 1; // 139 (28品種目・G5)
+
+    const speciesIdx = Math.min(RICE_SPECIES.length - 1, Math.floor(safeTier / MAX_GRADE_PER_SPECIES));
     const species = RICE_SPECIES[speciesIdx];
 
-    const maxHp = species.baseHp;
+    // 通常範囲(0〜139)はG1〜G5、最高品種到達以降(140〜)はG6, G7...と無限に上昇し、5グレード毎に体力が1段階増加
+    const overflowTiers = Math.max(0, safeTier - normalMaxTier);
+    const grade = overflowTiers > 0
+        ? (MAX_GRADE_PER_SPECIES + overflowTiers)
+        : ((safeTier % MAX_GRADE_PER_SPECIES) + 1);
+
+    const extraHpStages = overflowTiers > 0 ? Math.ceil(overflowTiers / MAX_GRADE_PER_SPECIES) : 0;
+    const maxHp = Math.round(species.baseHp * Math.pow(3.8, extraHpStages));
+
     const gradeMult = 1 + (grade - 1) * 0.45 + Math.pow(grade - 1, 1.5) * 0.15;
 
     const skillValMult = 1 + (state.skills.bountiful_harvest || 0) * 0.25;
     const imperialMult = 1 + (state.skills.imperial_brand || 0) * 0.5;
+    const merchantMult = 1 + (state.skills.merchant_guild || 0) * 0.75;
+    const tributeMult = 1 + (state.skills.celestial_tribute || 0) * 1.5;
+    const harmonyMult = 1 + (state.skills.golden_harmony || 0) * 0.45;
+    const pOmniMult = 1 + (state.pUpgrades.p_omni_blessing || 0) * 0.6;
     // 稲魂1つにつき +20% 永続ボーナス（稲魂の共鳴でさらに強化）
-    const perSeedBonus = 0.20 + (state.skills.soul_resonance || 0) * 0.04;
+    const perSeedBonus = 0.20
+        + (state.skills.soul_resonance || 0) * 0.04
+        + (state.skills.astral_soul_link || 0) * 0.06
+        + (state.pUpgrades.p_seed_power || 0) * 0.08;
     const seedBonusMult = 1 + (state.seeds || 0) * perSeedBonus;
     const pValMult = 1 + (state.pUpgrades.p_value_mult || 0) * 0.5;
     // 実績1つ解除ごとに +2% 永続ボーナス
     const achMult = 1 + getUnlockedAchievementCount(state) * 0.02;
 
     const value = Math.max(1, Math.round(
-        species.baseValue * gradeMult * skillValMult * imperialMult * seedBonusMult * pValMult * achMult
+        species.baseValue * gradeMult * skillValMult * imperialMult * merchantMult * tributeMult * harmonyMult * pOmniMult * seedBonusMult * pValMult * achMult
     ));
 
     return {
@@ -946,23 +1441,31 @@ function getCurrentRiceStats() {
 }
 
 function getSwingInterval(speedLv = state.skills.swing_speed || 0) {
-    return Math.max(0.15, 3.0 * Math.pow(0.91, speedLv));
+    const pSpeedMult = Math.pow(0.92, (state.pUpgrades && state.pUpgrades.p_swing_speed) || 0);
+    return Math.max(0.08, 3.0 * Math.pow(0.91, speedLv) * pSpeedMult);
 }
 
 function getAttackDamage() {
-    const base = 1 + (state.skills.sharp_sickle || 0);
+    const base = 1 + (state.skills.sharp_sickle || 0) + (state.skills.crimson_blade || 0) * 25;
     const heavyMult = 1 + (state.skills.heavy_blade || 0) * 0.35;
     const godSlayerMult = 1 + (state.skills.god_slayer_edge || 0) * 0.6;
-    const perSeedBonus = 0.20 + (state.skills.soul_resonance || 0) * 0.04;
+    const infinityMult = 1 + (state.skills.infinity_edge || 0) * 1.2;
+    const harmonyMult = 1 + (state.skills.golden_harmony || 0) * 0.45;
+    const pOmniMult = 1 + (state.pUpgrades.p_omni_blessing || 0) * 0.6;
+    const perSeedBonus = 0.20
+        + (state.skills.soul_resonance || 0) * 0.04
+        + (state.skills.astral_soul_link || 0) * 0.06
+        + (state.pUpgrades.p_seed_power || 0) * 0.08;
     const seedBonusMult = 1 + (state.seeds || 0) * perSeedBonus;
     const pDmgMult = 1 + (state.pUpgrades.p_base_damage || 0) * 0.5;
-    return Math.max(1, Math.round(base * heavyMult * godSlayerMult * seedBonusMult * pDmgMult));
+    return Math.max(1, Math.round(base * heavyMult * godSlayerMult * infinityMult * harmonyMult * pOmniMult * seedBonusMult * pDmgMult));
 }
 
 function getMaxRunTimeFromState(s = state) {
     const skillTime = (s.skills.extend_time || 0) * 2.0;
+    const eternalTime = (s.skills.eternal_sunset || 0) * 3.0;
     const pTime = (s.pUpgrades.p_time_bonus || 0) * 3.0;
-    return 10.0 + skillTime + pTime;
+    return 10.0 + skillTime + eternalTime + pTime;
 }
 
 function getMaxRunTime() {
@@ -971,7 +1474,9 @@ function getMaxRunTime() {
 
 function getNodeCost(node, level = state.skills[node.id] || 0) {
     if (level >= node.maxLevel) return Infinity;
-    return Math.floor(node.baseCost * Math.pow(node.costMult, level));
+    const discountPct = Math.min(75, ((state.pUpgrades && state.pUpgrades.p_cost_discount) || 0) * 5);
+    const discountMult = 1 - discountPct / 100;
+    return Math.max(1, Math.floor(node.baseCost * Math.pow(node.costMult, level) * discountMult));
 }
 
 // ==========================================
@@ -1027,6 +1532,9 @@ function showNextAchievementToast() {
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
 
+const startBgCanvas = document.getElementById("startBgCanvas");
+const sCtx = startBgCanvas ? startBgCanvas.getContext("2d") : null;
+
 let width = window.innerWidth;
 let height = window.innerHeight;
 
@@ -1037,6 +1545,11 @@ function resizeCanvas() {
     canvas.width = width * dpr;
     canvas.height = height * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (startBgCanvas && sCtx) {
+        startBgCanvas.width = width * dpr;
+        startBgCanvas.height = height * dpr;
+        sCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
 }
 window.addEventListener("resize", resizeCanvas);
 resizeCanvas();
@@ -1061,6 +1574,7 @@ const runState = {
     shakeIntensity: 0,
     stalkBend: 0,
     stalkBendVel: 0,
+    stalkBendDir: 1,
     slashAnim: 0,
     slashAngle: -0.4,
     lastVisualFxTime: 0,
@@ -1135,9 +1649,10 @@ function performBatchStrike(rawDamage, canCrit = true, isBackground = false) {
     let isCrit = false;
 
     if (canCrit) {
-        const critChance = Math.min(1, (state.skills.crit_mastery || 0) * 0.04);
+        const critChance = Math.min(1, (state.skills.crit_mastery || 0) * 0.04 + (state.pUpgrades.p_crit_chance || 0) * 0.03);
         if (Math.random() < critChance) {
-            dmgPerTarget = Math.round(dmgPerTarget * 3);
+            const critMult = 3.0 + (state.skills.fatal_execution || 0) * 0.25 + (state.pUpgrades.p_crit_mult || 0) * 0.5;
+            dmgPerTarget = Math.round(dmgPerTarget * critMult);
             isCrit = true;
             state.totalCrits = (state.totalCrits || 0) + 1;
         }
@@ -1170,9 +1685,10 @@ function performBatchStrike(rawDamage, canCrit = true, isBackground = false) {
 
     // 連鎖収穫の稲妻スキル判定
     if (totalHarvestedNow > 0) {
-        const chainChance = Math.min(0.8, (state.skills.chain_lightning || 0) * 0.04);
+        const chainChance = Math.min(0.95, (state.skills.chain_lightning || 0) * 0.04 + (state.pUpgrades.p_chain_chance || 0) * 0.02);
         if (chainChance > 0 && Math.random() < chainChance) {
-            totalHarvestedNow += simCount;
+            const extraSets = 1 + (state.skills.thunder_storm_chain || 0) + (state.pUpgrades.p_chain_count || 0);
+            totalHarvestedNow += simCount * extraSets;
         }
     }
 
@@ -1180,13 +1696,14 @@ function performBatchStrike(rawDamage, canCrit = true, isBackground = false) {
     let isJackpot = false;
 
     if (totalHarvestedNow > 0) {
-        const goldenChance = Math.min(1, (state.skills.golden_grain || 0) * 0.05);
+        const goldenChance = Math.min(1, (state.skills.golden_grain || 0) * 0.05 + (state.pUpgrades.p_golden_chance || 0) * 0.03);
+        const jackpotMult = 2.5 + (state.skills.miracle_harvest || 0) * 0.35 + (state.pUpgrades.p_golden_mult || 0) * 0.6;
         if (goldenChance >= 1) {
             isJackpot = true;
-            totalEarnedNow = Math.round(totalHarvestedNow * stats.value * 2.5);
+            totalEarnedNow = Math.round(totalHarvestedNow * stats.value * jackpotMult);
         } else if (goldenChance > 0) {
             // 期待値ベースの高速計算（大量収穫時も高速）
-            const expectedMult = 1 + goldenChance * 1.5;
+            const expectedMult = 1 + goldenChance * (jackpotMult - 1);
             isJackpot = Math.random() < goldenChance;
             totalEarnedNow = Math.round(totalHarvestedNow * stats.value * expectedMult);
         } else {
@@ -1225,9 +1742,11 @@ function performBatchStrike(rawDamage, canCrit = true, isBackground = false) {
         runState.lastVisualFxTime = now;
 
         if (!settings.reduceMotion) {
-            runState.stalkBendVel = isCrit ? 11 : 6.5;
+            runState.stalkBendDir *= -1;
+            const bendPower = isCrit ? 11 : 6.5;
+            runState.stalkBendVel = runState.stalkBendDir * bendPower;
             runState.slashAnim = 1.0;
-            runState.slashAngle = (Math.random() - 0.5) * 0.8;
+            runState.slashAngle = runState.stalkBendDir * (0.25 + Math.random() * 0.35);
             if (totalHarvestedNow > 0) {
                 runState.shakeTime = 0.12;
                 runState.shakeIntensity = isJackpot ? 7 : 4;
@@ -1320,7 +1839,8 @@ function handleCanvasInteract(clientX, clientY, isSwipe = false) {
     state.totalClicks = (state.totalClicks || 0) + 1;
 
     const activeLv = state.skills.active_slash || 0;
-    const timeSkip = 0.3 + activeLv * 0.12;
+    const pActiveLv = state.pUpgrades.p_active_power || 0;
+    const timeSkip = 0.3 + activeLv * 0.12 + pActiveLv * 0.08;
 
     runState.swingTimer += timeSkip;
 
@@ -1339,13 +1859,16 @@ function handleCanvasInteract(clientX, clientY, isSwipe = false) {
         });
     }
 
-    if (activeLv > 0) {
-        const directDmg = Math.max(1, Math.floor(getAttackDamage() * 0.25 * (1 + activeLv * 0.15)));
+    if (activeLv > 0 || pActiveLv > 0) {
+        const galeMult = 1 + (state.skills.gale_fingertips || 0) * 0.4;
+        const pActiveMult = 1 + pActiveLv * 0.5;
+        const directDmg = Math.max(1, Math.floor(getAttackDamage() * 0.25 * (1 + activeLv * 0.15) * galeMult * pActiveMult));
         performBatchStrike(directDmg, false, false);
     } else {
         audio.playSE("swing");
         if (!settings.reduceMotion) {
-            runState.stalkBendVel += 2.2;
+            runState.stalkBendDir *= -1;
+            runState.stalkBendVel += runState.stalkBendDir * 2.6;
         }
     }
 }
@@ -1430,12 +1953,18 @@ function mainLoop(timestamp) {
         const fps = settings.fpsLimit;
         if (fps <= 0) {
             renderGame(timestamp / 1000);
+            if (runState.mode === "start" && isOverlayOpen("startOverlay")) {
+                renderStartScreenCanvas(timestamp / 1000);
+            }
             lastRenderTimestamp = timestamp;
         } else {
             const frameInterval = 1000 / fps;
             const elapsedRender = timestamp - lastRenderTimestamp;
             if (elapsedRender >= frameInterval - 0.5) {
                 renderGame(timestamp / 1000);
+                if (runState.mode === "start" && isOverlayOpen("startOverlay")) {
+                    renderStartScreenCanvas(timestamp / 1000);
+                }
                 lastRenderTimestamp = timestamp - (elapsedRender % frameInterval);
             }
         }
@@ -1544,10 +2073,16 @@ function updateGame(dt, timestamp) {
             runState.swingTimer %= interval;
 
             let totalSwings = swings;
-            const doubleChance = Math.min(1, (state.skills.double_strike || 0) * 0.05);
+            const doubleChance = Math.min(1, (state.skills.double_strike || 0) * 0.05 + (state.pUpgrades.p_double_slash || 0) * 0.04);
             if (doubleChance > 0 && Math.random() < doubleChance) {
                 totalSwings += 1;
             }
+            const tripleChance = Math.min(1, (state.skills.triple_slash || 0) * 0.05);
+            if (tripleChance > 0 && Math.random() < tripleChance) {
+                totalSwings += 2;
+            }
+            const speedCountMult = (1 + (state.skills.phantom_afterimage || 0) * 0.12) * (1 + (state.skills.overdrive_reap || 0) * 0.25);
+            totalSwings *= speedCountMult;
 
             const dmg = getAttackDamage() * totalSwings;
             performBatchStrike(dmg, true, false);
@@ -1564,6 +2099,170 @@ function updateGame(dt, timestamp) {
     }
 }
 
+/**
+ * スタート画面・収穫画面共通：空・太陽・雲・山並み・田園地面・黄金の稲穂群の描画
+ */
+function drawPaddyLandscape(targetCtx, w, h, elapsed) {
+    // 秋空の夕焼けグラデーション
+    const skyGrad = targetCtx.createLinearGradient(0, 0, 0, h * 0.68);
+    skyGrad.addColorStop(0, "#1c1917");
+    skyGrad.addColorStop(0.45, "#7c2d12");
+    skyGrad.addColorStop(0.85, "#d97706");
+    skyGrad.addColorStop(1, "#fbbf24");
+    targetCtx.fillStyle = skyGrad;
+    targetCtx.fillRect(0, 0, w, h);
+
+    // 太陽と後光
+    const sunX = w * 0.5;
+    const sunY = h * 0.36;
+    const sunRadius = Math.min(w, h) * 0.14;
+    if (!settings.reduceMotion) {
+        const glow = targetCtx.createRadialGradient(sunX, sunY, sunRadius * 0.2, sunX, sunY, sunRadius * 2.4);
+        glow.addColorStop(0, "rgba(254, 240, 138, 0.55)");
+        glow.addColorStop(1, "rgba(245, 158, 11, 0)");
+        targetCtx.fillStyle = glow;
+        targetCtx.beginPath();
+        targetCtx.arc(sunX, sunY, sunRadius * 2.4, 0, Math.PI * 2);
+        targetCtx.fill();
+    }
+    targetCtx.fillStyle = "rgba(254, 243, 199, 0.85)";
+    targetCtx.beginPath();
+    targetCtx.arc(sunX, sunY, sunRadius, 0, Math.PI * 2);
+    targetCtx.fill();
+
+    // 流れる雲
+    if (!settings.reduceMotion) {
+        targetCtx.fillStyle = "rgba(254, 215, 170, 0.16)";
+        runState.clouds.forEach(c => {
+            const cloudH = 26;
+            roundRect(targetCtx, c.x - c.w * 0.5, c.y - cloudH * 0.5, c.w, cloudH, cloudH * 0.5);
+            targetCtx.fill();
+        });
+    }
+
+    // 遠景の山並み（二重の稜線）
+    targetCtx.fillStyle = "#3b2314";
+    targetCtx.beginPath();
+    targetCtx.moveTo(0, h * 0.63);
+    targetCtx.quadraticCurveTo(w * 0.18, h * 0.46, w * 0.4, h * 0.59);
+    targetCtx.quadraticCurveTo(w * 0.65, h * 0.44, w * 0.88, h * 0.58);
+    targetCtx.lineTo(w, h * 0.53);
+    targetCtx.lineTo(w, h);
+    targetCtx.lineTo(0, h);
+    targetCtx.closePath();
+    targetCtx.fill();
+
+    targetCtx.fillStyle = "#291d18";
+    targetCtx.beginPath();
+    targetCtx.moveTo(0, h * 0.65);
+    targetCtx.quadraticCurveTo(w * 0.25, h * 0.48, w * 0.52, h * 0.62);
+    targetCtx.quadraticCurveTo(w * 0.8, h * 0.45, w, h * 0.63);
+    targetCtx.lineTo(w, h);
+    targetCtx.lineTo(0, h);
+    targetCtx.closePath();
+    targetCtx.fill();
+
+    const horizonY = h * 0.66;
+
+    // 田園地面グラデーション
+    const groundGrad = targetCtx.createLinearGradient(0, horizonY, 0, h);
+    groundGrad.addColorStop(0, "#4c3518");
+    groundGrad.addColorStop(0.28, "#332211");
+    groundGrad.addColorStop(1, "#140e0a");
+    targetCtx.fillStyle = groundGrad;
+    targetCtx.fillRect(0, horizonY, w, h - horizonY);
+
+    // 田んぼの畝ライン
+    targetCtx.strokeStyle = "rgba(217, 119, 6, 0.14)";
+    targetCtx.lineWidth = 1.5;
+    for (let r = 1; r <= 4; r++) {
+        const ry = horizonY + (h - horizonY) * (r * 0.16);
+        targetCtx.beginPath();
+        targetCtx.moveTo(0, ry);
+        targetCtx.lineTo(w, ry);
+        targetCtx.stroke();
+    }
+
+    // 田園に広がる黄金の稲穂群
+    drawPaddyFieldRice(targetCtx, w, h, horizonY, elapsed);
+}
+
+/**
+ * スタート画面・収穫画面共通：奥から手前へ広がる黄金の稲穂群の描画
+ */
+function drawPaddyFieldRice(targetCtx, w, h, horizonY, elapsed) {
+    const rows = 14;
+    const swayBase = settings.reduceMotion ? 0 : elapsed * 2.1;
+    for (let r = 0; r < rows; r++) {
+        const depth = r / (rows - 1); // 0(奥) -> 1(手前)
+        const rowY = horizonY + Math.pow(depth, 1.25) * (h - horizonY + 25);
+        const stalkH = 26 + depth * 95;
+        const spacing = 14 + depth * 22;
+        const cols = Math.ceil(w / spacing) + 2;
+
+        for (let c = -1; c < cols; c++) {
+            const jitter = Math.sin(r * 13.7 + c * 7.3) * (spacing * 0.35);
+            const sx = c * spacing + (r % 2) * (spacing * 0.5) + jitter;
+            const phase = sx * 0.015 + r * 0.6;
+            const sway = settings.reduceMotion ? 4 : Math.sin(swayBase + phase) * (4 + depth * 12);
+
+            // 茎
+            const tipX = sx + sway;
+            const tipY = rowY - stalkH;
+            targetCtx.strokeStyle = depth < 0.4 ? "rgba(161, 128, 32, 0.55)" : "rgba(180, 145, 35, 0.85)";
+            targetCtx.lineWidth = 1.2 + depth * 2.2;
+            targetCtx.beginPath();
+            targetCtx.moveTo(sx, rowY);
+            targetCtx.quadraticCurveTo(sx + sway * 0.35, rowY - stalkH * 0.55, tipX, tipY);
+            targetCtx.stroke();
+
+            // 垂れ下がる黄金の稲穂
+            const droopX = tipX + (8 + depth * 22);
+            const droopY = tipY + (10 + depth * 26);
+            targetCtx.strokeStyle = depth < 0.4 ? "#d97706" : "#fbbf24";
+            targetCtx.lineWidth = 2 + depth * 3.5;
+            targetCtx.beginPath();
+            targetCtx.moveTo(tipX, tipY);
+            targetCtx.quadraticCurveTo(tipX + (5 + depth * 12), tipY + 2, droopX, droopY);
+            targetCtx.stroke();
+
+            // 手前の稲穂には籾粒のハイライトを追加
+            if (depth > 0.35) {
+                targetCtx.fillStyle = "#fef08a";
+                for (let g = 1; g <= 4; g++) {
+                    const t = g / 4;
+                    const gx = tipX + (droopX - tipX) * t;
+                    const gy = tipY + (droopY - tipY) * t * t;
+                    targetCtx.beginPath();
+                    targetCtx.ellipse(gx, gy, 2.2 + depth * 2.8, 1.1 + depth * 1.3, 0.55, 0, Math.PI * 2);
+                    targetCtx.fill();
+                }
+            }
+        }
+    }
+}
+
+/**
+ * スタート画面専用：フルスクリーンに広がる黄金の稲と田園風景の描画
+ */
+function renderStartScreenCanvas(elapsed) {
+    if (!sCtx) return;
+    const w = width;
+    const h = height;
+    sCtx.clearRect(0, 0, w, h);
+
+    // 収穫時と同じ空・太陽・雲・山並み・田園風景を描画
+    drawPaddyLandscape(sCtx, w, h, elapsed);
+
+    // 画面上下にテキスト視認性を高めるビネットグラデーション
+    const vignette = sCtx.createLinearGradient(0, 0, 0, h);
+    vignette.addColorStop(0, "rgba(12, 10, 9, 0.45)");
+    vignette.addColorStop(0.45, "rgba(12, 10, 9, 0.15)");
+    vignette.addColorStop(1, "rgba(12, 10, 9, 0.72)");
+    sCtx.fillStyle = vignette;
+    sCtx.fillRect(0, 0, w, h);
+}
+
 function renderGame(elapsed) {
     ctx.save();
 
@@ -1573,110 +2272,9 @@ function renderGame(elapsed) {
         ctx.translate(sx, sy);
     }
 
-    // 秋空の夕焼けグラデーション
-    const skyGrad = ctx.createLinearGradient(0, 0, 0, height * 0.68);
-    skyGrad.addColorStop(0, "#1c1917");
-    skyGrad.addColorStop(0.45, "#7c2d12");
-    skyGrad.addColorStop(0.85, "#d97706");
-    skyGrad.addColorStop(1, "#fbbf24");
-    ctx.fillStyle = skyGrad;
-    ctx.fillRect(0, 0, width, height);
+    drawPaddyLandscape(ctx, width, height, elapsed);
 
-    // 太陽と後光
-    const sunX = width * 0.5;
-    const sunY = height * 0.36;
-    const sunRadius = Math.min(width, height) * 0.14;
-    if (!settings.reduceMotion) {
-        const glow = ctx.createRadialGradient(sunX, sunY, sunRadius * 0.2, sunX, sunY, sunRadius * 2.4);
-        glow.addColorStop(0, "rgba(254, 240, 138, 0.55)");
-        glow.addColorStop(1, "rgba(245, 158, 11, 0)");
-        ctx.fillStyle = glow;
-        ctx.beginPath();
-        ctx.arc(sunX, sunY, sunRadius * 2.4, 0, Math.PI * 2);
-        ctx.fill();
-    }
-    ctx.fillStyle = "rgba(254, 243, 199, 0.85)";
-    ctx.beginPath();
-    ctx.arc(sunX, sunY, sunRadius, 0, Math.PI * 2);
-    ctx.fill();
-
-    // 流れる雲
-    if (!settings.reduceMotion) {
-        ctx.fillStyle = "rgba(254, 215, 170, 0.16)";
-        runState.clouds.forEach(c => {
-            ctx.beginPath();
-            ctx.ellipse(c.x, c.y, c.w * 0.5, 16, 0, 0, Math.PI * 2);
-            ctx.fill();
-        });
-    }
-
-    // 遠景の山並み（二重の稜線）
-    ctx.fillStyle = "#3b2314";
-    ctx.beginPath();
-    ctx.moveTo(0, height * 0.63);
-    ctx.quadraticCurveTo(width * 0.18, height * 0.46, width * 0.4, height * 0.59);
-    ctx.quadraticCurveTo(width * 0.65, height * 0.44, width * 0.88, height * 0.58);
-    ctx.lineTo(width, height * 0.53);
-    ctx.lineTo(width, height);
-    ctx.lineTo(0, height);
-    ctx.closePath();
-    ctx.fill();
-
-    ctx.fillStyle = "#291d18";
-    ctx.beginPath();
-    ctx.moveTo(0, height * 0.65);
-    ctx.quadraticCurveTo(width * 0.25, height * 0.48, width * 0.52, height * 0.62);
-    ctx.quadraticCurveTo(width * 0.8, height * 0.45, width, height * 0.63);
-    ctx.lineTo(width, height);
-    ctx.lineTo(0, height);
-    ctx.closePath();
-    ctx.fill();
-
-    const horizonY = height * 0.66;
     const stats = getCurrentRiceStats();
-
-    // 田園地面グラデーション
-    const groundGrad = ctx.createLinearGradient(0, horizonY, 0, height);
-    groundGrad.addColorStop(0, "#4c3518");
-    groundGrad.addColorStop(0.28, "#332211");
-    groundGrad.addColorStop(1, "#140e0a");
-    ctx.fillStyle = groundGrad;
-    ctx.fillRect(0, horizonY, width, height - horizonY);
-
-    // 田んぼの畝ライン
-    ctx.strokeStyle = "rgba(217, 119, 6, 0.14)";
-    ctx.lineWidth = 1.5;
-    for (let r = 1; r <= 4; r++) {
-        const ry = horizonY + (height - horizonY) * (r * 0.16);
-        ctx.beginPath();
-        ctx.moveTo(0, ry);
-        ctx.lineTo(width, ry);
-        ctx.stroke();
-    }
-
-    // 田園一面の背景稲穂（黄金色の穂先付き）
-    if (!settings.reduceMotion) {
-        runState.bgStalks.forEach(s => {
-            const sx = s.xRatio * width;
-            const sy = horizonY + 14 + (s.rowOffset || 0);
-            const len = 54 * s.heightScale;
-            const sway = Math.sin(elapsed * 2.2 + s.phase) * 7;
-            const tipX = sx + sway;
-            const tipY = sy - len;
-
-            ctx.strokeStyle = "rgba(163, 130, 35, 0.52)";
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.moveTo(sx, sy);
-            ctx.quadraticCurveTo(sx + sway * 0.5, sy - len * 0.6, tipX, tipY);
-            ctx.stroke();
-
-            ctx.fillStyle = "rgba(245, 185, 45, 0.6)";
-            ctx.beginPath();
-            ctx.ellipse(tipX + 4, tipY + 4, 6, 2.5, 0.45, 0, Math.PI * 2);
-            ctx.fill();
-        });
-    }
 
     const stalkBaseX = width * 0.5;
     const stalkBaseY = height * 0.76;
@@ -1783,7 +2381,8 @@ function drawHeroRiceCluster(baseX, baseY, bend, stats) {
         ctx.quadraticCurveTo(tipX + 26, tipY + 6, droopX, droopY);
         ctx.stroke();
 
-        const grainCount = 5 + stats.grade;
+        const visualGrade = Math.min(MAX_GRADE_PER_SPECIES, stats.grade);
+        const grainCount = 5 + visualGrade;
         for (let g = 1; g <= grainCount; g++) {
             const t = g / grainCount;
             const gx = (1 - t) * (1 - t) * tipX + 2 * (1 - t) * t * (tipX + 26) + t * t * droopX;
@@ -1794,7 +2393,7 @@ function drawHeroRiceCluster(baseX, baseY, bend, stats) {
             ctx.rotate(0.6 + (g % 2 === 0 ? 0.35 : -0.35));
             ctx.fillStyle = g % 2 === 0 ? stats.earColor : stats.color;
             ctx.beginPath();
-            ctx.ellipse(0, 0, 5.2 + stats.grade * 0.3, 2.6, 0, 0, Math.PI * 2);
+            ctx.ellipse(0, 0, 5.2 + visualGrade * 0.3, 2.6, 0, 0, Math.PI * 2);
             ctx.fill();
             ctx.restore();
         }
@@ -1884,18 +2483,25 @@ function updateHudUI() {
     document.getElementById("hudRiceVal").textContent = `${formatNumber(stats.value)}円`;
 
     document.getElementById("hudAttackInfo").textContent = `${formatNumber(dmg)}ダメ×${simCount}株 / ${interval.toFixed(2)}秒`;
-    document.getElementById("hudClickInfo").textContent = `+${(0.3 + activeLv * 0.12).toFixed(2)}秒短縮`;
+    const pActiveLv = state.pUpgrades.p_active_power || 0;
+    document.getElementById("hudClickInfo").textContent = `+${(0.3 + activeLv * 0.12 + pActiveLv * 0.08).toFixed(2)}秒短縮`;
 
     if (state.seeds > 0 || state.prestigeCount > 0) {
         document.getElementById("hudPrestigeBox").classList.remove("hidden");
         document.getElementById("hudSeeds").textContent = `${formatNumber(state.seeds)} 魂`;
         document.getElementById("hubSeedDisplay").classList.remove("hidden");
         document.getElementById("hubSeeds").textContent = `${formatNumber(state.seeds)} 魂`;
+    } else {
+        document.getElementById("hudPrestigeBox").classList.add("hidden");
+        document.getElementById("hudSeeds").textContent = "0 魂";
+        document.getElementById("hubSeedDisplay").classList.add("hidden");
+        document.getElementById("hubSeeds").textContent = "0 魂";
     }
 
     document.getElementById("hubMoney").textContent = `${formatNumber(state.money)} 円`;
     document.getElementById("hubRiceName").textContent = stats.name;
-    document.getElementById("hubRiceGrade").textContent = `グレード ${stats.grade} / ${MAX_GRADE_PER_SPECIES}`;
+    const maxGradeLabel = stats.grade > MAX_GRADE_PER_SPECIES ? "∞" : MAX_GRADE_PER_SPECIES;
+    document.getElementById("hubRiceGrade").textContent = `グレード ${stats.grade} / ${maxGradeLabel}`;
     document.getElementById("hubRiceHp").textContent = formatNumber(stats.maxHp);
     document.getElementById("hubRiceVal").textContent = `${formatNumber(stats.value)} 円`;
 
@@ -1908,6 +2514,43 @@ function updateHudUI() {
 
     const achCount = getUnlockedAchievementCount(state);
     document.getElementById("tabAchBadge").textContent = `${achCount}/${ACHIEVEMENTS.length}`;
+
+    updateTreeStatsUI();
+}
+
+function updateTreeStatsUI() {
+    const atkEl = document.getElementById("statAtkDmg");
+    if (!atkEl) return;
+
+    const dmg = getAttackDamage();
+    const interval = getSwingInterval();
+    const simCount = getSimultaneousCount();
+    const maxTime = getMaxRunTime();
+    const bgEff = getBackgroundEfficiencyPercent();
+
+    const critRate = Math.min(100, (state.skills.crit_mastery || 0) * 4 + (state.pUpgrades.p_crit_chance || 0) * 3);
+    const critMult = 3.0 + (state.skills.fatal_execution || 0) * 0.25 + (state.pUpgrades.p_crit_mult || 0) * 0.5;
+
+    const jackpotRate = Math.min(100, (state.skills.golden_grain || 0) * 5 + (state.pUpgrades.p_golden_chance || 0) * 3);
+    const jackpotMult = 2.5 + (state.skills.miracle_harvest || 0) * 0.35 + (state.pUpgrades.p_golden_mult || 0) * 0.6;
+
+    const chainRate = Math.min(95, (state.skills.chain_lightning || 0) * 4 + (state.pUpgrades.p_chain_chance || 0) * 2);
+    const perSeedPct = 20
+        + (state.skills.soul_resonance || 0) * 4
+        + (state.skills.astral_soul_link || 0) * 6
+        + (state.pUpgrades.p_seed_power || 0) * 8;
+    const seedBonusPct = (state.seeds || 0) * perSeedPct;
+    const achBonusPct = getUnlockedAchievementCount(state) * 2;
+
+    atkEl.textContent = formatNumber(dmg);
+    document.getElementById("statSwingInt").textContent = `${interval.toFixed(2)}秒`;
+    document.getElementById("statSimCount").textContent = `${formatNumber(simCount)}株`;
+    document.getElementById("statMaxTime").textContent = `${maxTime.toFixed(1)}秒`;
+    document.getElementById("statCritInfo").textContent = `${critRate}% (${critMult.toFixed(1)}倍)`;
+    document.getElementById("statJackpotInfo").textContent = `${jackpotRate}% (${jackpotMult.toFixed(1)}倍)`;
+    document.getElementById("statChainRate").textContent = `${chainRate}%`;
+    document.getElementById("statTotalBonus").textContent = `+${formatNumber(seedBonusPct + achBonusPct)}%`;
+    document.getElementById("statBgEfficiency").textContent = `待機効率 ${bgEff}%`;
 }
 
 // --- スキルツリーCanvas制御 ---
@@ -2075,7 +2718,7 @@ function renderSkillTreeCanvas() {
         tCtx.fillText(node.icon, nx, ny - 2);
         tCtx.globalAlpha = 1;
 
-        const badgeText = isMax ? "MAX" : `${lv}/${node.maxLevel}`;
+        const badgeText = isMax ? "MAX" : Number.isFinite(node.maxLevel) ? `${lv}/${node.maxLevel}` : `Lv.${lv}`;
         tCtx.fillStyle = "#0c0a09";
         roundRect(tCtx, nx - 24, ny + radius - 9, 48, 16, 6);
         tCtx.fill();
@@ -2258,7 +2901,7 @@ function updateNodeDetailPanel() {
 
     document.getElementById("nodeCategoryBadge").textContent = node.category;
     document.getElementById("nodeTitle").textContent = `${node.icon} ${node.title}`;
-    document.getElementById("nodeLevelText").textContent = `Lv. ${lv} / ${node.maxLevel}`;
+    document.getElementById("nodeLevelText").textContent = Number.isFinite(node.maxLevel) ? `Lv. ${lv} / ${node.maxLevel}` : `Lv. ${lv} / ∞`;
     document.getElementById("nodeDesc").textContent = node.desc;
 
     document.getElementById("nodeCurrentEffect").textContent = node.effectText(lv);
@@ -2281,7 +2924,8 @@ function updateNodeDetailPanel() {
         btnBuy.disabled = true;
         btnBuyMax.disabled = true;
     } else {
-        if (node.id === "rice_evolution" && ((lv % MAX_GRADE_PER_SPECIES) + 1 === MAX_GRADE_PER_SPECIES)) {
+        const isLastSpecies = Math.floor(lv / MAX_GRADE_PER_SPECIES) >= RICE_SPECIES.length - 1;
+        if (node.id === "rice_evolution" && !isLastSpecies && ((lv % MAX_GRADE_PER_SPECIES) + 1 === MAX_GRADE_PER_SPECIES)) {
             lbl.textContent = "次の品種へ進化！";
         } else {
             lbl.textContent = "強化する";
@@ -2300,19 +2944,23 @@ function buySelectedNode(buyMax = false) {
     let bought = false;
     let evolvedSpecies = false;
 
-    while (true) {
+    // 買えるだけ最大強化（無限レベルノード時は1クリック最大100回までに制限しフリーズ防止）
+    let safetyLoop = 0;
+    while (safetyLoop < 100) {
         const lv = state.skills[node.id] || 0;
         if (lv >= node.maxLevel) break;
         const cost = getNodeCost(node, lv);
         if (state.money < cost) break;
 
-        if (node.id === "rice_evolution" && ((lv % MAX_GRADE_PER_SPECIES) + 1 === MAX_GRADE_PER_SPECIES)) {
+        const isLastSpecies = Math.floor(lv / MAX_GRADE_PER_SPECIES) >= RICE_SPECIES.length - 1;
+        if (node.id === "rice_evolution" && !isLastSpecies && ((lv % MAX_GRADE_PER_SPECIES) + 1 === MAX_GRADE_PER_SPECIES)) {
             evolvedSpecies = true;
         }
 
         state.money -= cost;
         state.skills[node.id] = lv + 1;
         bought = true;
+        safetyLoop++;
         if (!buyMax) break;
     }
 
@@ -2338,13 +2986,16 @@ const PRESTIGE_MIN_MONEY = 100000000; // 1億円
 function calculatePendingSeeds() {
     // 所持米資金が1億（100,000,000）円未満の場合は獲得できない
     if (state.money < PRESTIGE_MIN_MONEY) return 0;
-    // 強化スキルによる獲得数増加は行わず、現在の所持米資金のみから算出
-    return Math.floor(Math.pow(state.money / PRESTIGE_MIN_MONEY, 0.45));
+    const seedGainMult = 1 + ((state.pUpgrades && state.pUpgrades.p_seed_gain) || 0) * 0.25;
+    return Math.floor(Math.pow(state.money / PRESTIGE_MIN_MONEY, 0.45) * seedGainMult);
 }
 
 function updatePrestigeUI() {
     const pending = calculatePendingSeeds();
-    const perSeedPct = 20 + (state.skills.soul_resonance || 0) * 4;
+    const perSeedPct = 20
+        + (state.skills.soul_resonance || 0) * 4
+        + (state.skills.astral_soul_link || 0) * 6
+        + (state.pUpgrades.p_seed_power || 0) * 8;
     document.getElementById("prestigeCurrentSeeds").textContent = `${formatNumber(state.seeds)} 魂`;
     document.getElementById("prestigeCurrentBonus").textContent = `永続ボーナス: +${formatNumber(state.seeds * perSeedPct)}%`;
     document.getElementById("prestigePendingSeeds").textContent = `+${formatNumber(pending)} 魂`;
@@ -2398,7 +3049,7 @@ function updatePrestigeUI() {
 }
 
 // ==========================================
-// 8.5 実績一覧UIレンダリング (全50種類)
+// 8.5 実績一覧UIレンダリング
 // ==========================================
 
 function renderAchievementsUI() {
@@ -2605,6 +3256,7 @@ function switchHubTab(tab) {
     if (tab === "skill") {
         tabSkill.className = "px-2 sm:px-2.5 py-1 rounded-lg text-[11px] sm:text-xs font-bold bg-amber-500 text-stone-950 transition cursor-pointer whitespace-nowrap";
         panelSkill.classList.remove("hidden");
+        updateTreeStatsUI();
         updateNodeDetailPanel();
         setTimeout(resizeTreeCanvas, 10);
     } else if (tab === "prestige") {
@@ -2679,17 +3331,46 @@ document.getElementById("btnDoPrestige").addEventListener("click", () => {
     );
 });
 
+function performHardReset() {
+    localStorage.removeItem(SAVE_KEY);
+    localStorage.removeItem("golden_rice_incremental_v1");
+    state = createDefaultState();
+    saveGame();
+
+    // 実行中の収穫状態・タイマーも初期値へリセット
+    const stats = getCurrentRiceStats();
+    runState.timeLeft = getMaxRunTime();
+    runState.swingTimer = 0;
+    runState.bgHarvestTimer = 0;
+    runState.currentHp = stats.maxHp;
+    runState.maxHp = stats.maxHp;
+    runState.runHarvested = 0;
+    runState.runEarned = 0;
+    runState.particles.length = 0;
+    runState.floatingTexts.length = 0;
+
+    document.getElementById("hudTimer").innerHTML = `${runState.timeLeft.toFixed(1)}<span class="text-[10px] sm:text-xs ml-0.5">秒</span>`;
+    document.getElementById("swingProgressBar").style.width = "0%";
+    document.getElementById("resHarvestCount").textContent = "0 株";
+    document.getElementById("resEarnedMoney").textContent = "+0 円";
+    document.getElementById("resRiceTier").textContent = `${stats.name} (グレード ${stats.grade})`;
+
+    // 実績トーストキューもクリア
+    toastQueue = [];
+
+    updateHudUI();
+    updatePrestigeUI();
+    updateNodeDetailPanel();
+    renderSkillTreeCanvas();
+    renderAchievementsUI();
+}
+
 document.getElementById("btnHardReset").addEventListener("click", () => {
     showCustomConfirm(
         "セーブデータの完全初期化",
         "全ての進行状況・稲魂・スキル・実績を完全に消去して最初からやり直します。本当によろしいですか？",
         () => {
-            localStorage.removeItem(SAVE_KEY);
-            localStorage.removeItem("golden_rice_incremental_v1");
-            state = createDefaultState();
-            saveGame();
-            updateHudUI();
-            updatePrestigeUI();
+            performHardReset();
             switchHubTab("skill");
         }
     );
@@ -2700,28 +3381,97 @@ document.getElementById("btnHardResetFromSettings").addEventListener("click", ()
         "セーブデータの完全初期化",
         "全ての進行状況・稲魂・スキル・実績を完全に消去して最初からやり直します。本当によろしいですか？",
         () => {
-            localStorage.removeItem(SAVE_KEY);
-            localStorage.removeItem("golden_rice_incremental_v1");
-            state = createDefaultState();
-            saveGame();
-            updateHudUI();
-            updatePrestigeUI();
+            performHardReset();
             closeSettingsModal();
         }
     );
 });
 
+function generateFavicon() {
+    const size = 64;
+    const favCanvas = document.createElement("canvas");
+    favCanvas.width = size;
+    favCanvas.height = size;
+    const fCtx = favCanvas.getContext("2d");
+
+    // 背景：和風の濃い焦げ茶〜夕焼けグラデーションの角丸アイコン
+    const bgGrad = fCtx.createLinearGradient(0, 0, 0, size);
+    bgGrad.addColorStop(0, "#451a03");
+    bgGrad.addColorStop(1, "#1c1917");
+    fCtx.fillStyle = bgGrad;
+    roundRect(fCtx, 2, 2, size - 4, size - 4, 14);
+    fCtx.fill();
+
+    // 金色の外枠
+    fCtx.strokeStyle = "#f59e0b";
+    fCtx.lineWidth = 3;
+    fCtx.stroke();
+
+    // 背後の満月（太陽）の光
+    fCtx.fillStyle = "rgba(253, 224, 71, 0.25)";
+    fCtx.beginPath();
+    fCtx.arc(32, 30, 18, 0, Math.PI * 2);
+    fCtx.fill();
+
+    // 稲の茎（緑〜黄金）
+    fCtx.strokeStyle = "#84cc16";
+    fCtx.lineWidth = 3.5;
+    fCtx.lineCap = "round";
+    fCtx.beginPath();
+    fCtx.moveTo(22, 54);
+    fCtx.quadraticCurveTo(20, 32, 28, 16);
+    fCtx.stroke();
+
+    // 垂れ下がる黄金の穂軸
+    fCtx.strokeStyle = "#fbbf24";
+    fCtx.lineWidth = 3.5;
+    fCtx.beginPath();
+    fCtx.moveTo(28, 16);
+    fCtx.quadraticCurveTo(42, 16, 48, 36);
+    fCtx.stroke();
+
+    // 黄金の籾粒（もみつぶ）
+    const grains = [
+        { x: 31, y: 15, r: -0.2 },
+        { x: 37, y: 17, r: 0.2 },
+        { x: 42, y: 21, r: 0.5 },
+        { x: 46, y: 27, r: 0.8 },
+        { x: 48, y: 34, r: 1.1 },
+        { x: 34, y: 22, r: 0.4 },
+        { x: 39, y: 27, r: 0.7 },
+        { x: 42, y: 33, r: 1.0 }
+    ];
+    grains.forEach((g, idx) => {
+        fCtx.save();
+        fCtx.translate(g.x, g.y);
+        fCtx.rotate(g.r);
+        fCtx.fillStyle = idx % 2 === 0 ? "#fef08a" : "#f59e0b";
+        fCtx.beginPath();
+        fCtx.ellipse(0, 0, 5.2, 2.7, 0, 0, Math.PI * 2);
+        fCtx.fill();
+        fCtx.restore();
+    });
+
+    // <link rel="icon"> を動的に生成・更新
+    let link = document.querySelector("link[rel~='icon']");
+    if (!link) {
+        link = document.createElement("link");
+        link.rel = "icon";
+        document.head.appendChild(link);
+    }
+    link.type = "image/png";
+    link.href = favCanvas.toDataURL("image/png");
+}
+
 // ==========================================
 // 11. アプリケーション起動
 // ==========================================
 window.onload = function () {
-    console.info(
-        "%cここに何か貼り付けろはすべて詐欺です\n\n%c※コンソールエラーが表示された場合は arsn531@takusuki.com までお知らせください",
-        'font-size:1.5rem;color:red;',
-        'font-size:1rem;',
-    );
+    infoMsg();
+    generateFavicon();
     syncSettingsUI();
     checkAchievements();
     updateHudUI();
+    renderStartScreenCanvas(0);
     requestAnimationFrame(mainLoop);
 };
