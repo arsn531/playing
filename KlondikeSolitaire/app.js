@@ -828,15 +828,17 @@
                 }
             }
 
-            // 間引かれたカードは先に山札データへ戻しておく
+            // 全カードを正しい順序で先に山札データへ戻し、アニメーション中は非表示にする
+            const animList = [];
             returningCards.forEach((c, idx) => {
                 c.faceUp = false;
-                if (!animatedIndices.has(idx)) {
-                    stock.push(c);
+                stock.push(c);
+                if (animatedIndices.has(idx)) {
+                    animList.push(c);
+                    undoHiddenCards.add(getCardKey(c));
                 }
             });
 
-            const animList = returningCards.filter((_, idx) => animatedIndices.has(idx));
             const recycleDuration = isAutoCompleting ? 90 : 220;
             const recycleDelay = isAutoCompleting ? 8 : 20;
             animList.forEach((c, animIdx) => {
@@ -844,8 +846,9 @@
                     delay: animIdx * recycleDelay,
                     faceUp: false,
                     onComplete: () => {
-                        stock.push(c);
+                        undoHiddenCards.delete(getCardKey(c));
                         if (animIdx === animList.length - 1) {
+                            undoHiddenCards.clear();
                             isInteractionLocked = false;
                             draw();
                         }
@@ -2267,11 +2270,7 @@
 
     // 初期起動
     window.onload = function () {
-        console.info(
-            "%cここに何か貼り付けろはすべて詐欺です\n\n%c※コンソールエラーが表示された場合は arsn531@takusuki.com までお知らせください",
-            'font-size:1.5rem;color:red;',
-            'font-size:1rem;',
-        );
+        infoMsg();
         console.info();
         setDynamicFavicon();
         updateLayout();
