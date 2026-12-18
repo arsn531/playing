@@ -46,10 +46,14 @@
     const toastEl = document.getElementById('toastMessage');
 
     const drawModeBadge = document.getElementById('drawModeBadge');
+    const helpBtn = document.getElementById('helpBtn');
     const undoBtn = document.getElementById('undoBtn');
     const restartBtn = document.getElementById('restartBtn');
     const autoCompleteBtn = document.getElementById('autoCompleteBtn');
     const newGameBtn = document.getElementById('newGameBtn');
+    const helpModal = document.getElementById('helpModal');
+    const helpCloseBtn = document.getElementById('helpCloseBtn');
+    const helpCloseFooterBtn = document.getElementById('helpCloseFooterBtn');
 
     const drawSelectModal = document.getElementById('drawSelectModal');
     const drawSelectTitle = document.getElementById('drawSelectTitle');
@@ -168,12 +172,20 @@
     let lastTouchTime = 0;
     let lastStockClickTime = 0;
 
+    // キーボード操作・カード選択ステート
+    // row: 0 = 上段(0:山札, 1:捨て札, 2..5:組札0..3), 1 = 下段(0..6:場札0..6)
+    let kbCursor = { active: false, row: 0, col: 0, cardIndex: -1 };
+    let kbSelected = null; // { zone, colIndex, cardIndex, cards }
+    let modalFocusIdx = 0; // 0: 1 Draw, 1: 3 Draw, 2: Cancel
+    let victoryFocusIdx = 0; // 0: 1 Draw, 1: 3 Draw
+
     // font
     const fontType = 'Zen Kaku Gothic New';
 
     // svg
     const drawSvg = '<svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><path d="M15.2,14.8l1.15-4.15L12.8,8.2l-1.15,4.15L15.2,14.8ZM4,18.83l-0.82-0.4Q2.4,18.1 2.13,17.31T2.2,15.75L4,11.85v6.98ZM8,21q-0.82,0-1.41-0.6T6,18.98V13l2.68,7.35q0.07,0.17 0.13,0.34T8.98,21H8Zm5.15-0.13q-0.78,0.27-1.55-0.07t-1.05-1.13L6.13,7.45Q5.85,6.68 6.2,5.91T7.33,4.88l7.53-2.75q0.77-0.28 1.54,0.07t1.04,1.13l4.45,12.23q0.28,0.78-0.07,1.54t-1.13,1.04l-7.53,2.75ZM12.45,19L20,16.25L15.53,4L8,6.75L12.45,19ZM14,11.5Z"/></svg>';
-
+    const restartIconPath = new Path2D('M11,20.95q-3.02-0.38-5.01-2.64T4,13q0-1.65 0.65-3.16T6.5,7.2L7.93,8.63Q6.98,9.48 6.49,10.6T6,13q0,2.2 1.4,3.89T11,18.95v2Zm2,0v-2q2.18-0.4 3.59-2.07T18,13q0-2.5-1.75-4.25T12,7H11.93l1.1,1.1l-1.4,1.4L8.13,6l3.5-3.5l1.4,1.4L11.93,5H12q3.35,0 5.68,2.32T20,13q0,3.02-1.99,5.29Q16.03,20.55 13,20.95Z');
+    
     // カードクラス
     class Card {
         constructor(suitKey, rankValue, faceUp = false) {
@@ -592,6 +604,10 @@
         scoreEl.textContent = score;
         movesEl.textContent = moves;
         //showToast('1手戻しました');
+        kbSelected = null;
+        if (kbCursor.row === 1) {
+            normalizeKbTableauIndex();
+        }
 
         checkAutoCompleteAvailability();
 
@@ -707,10 +723,56 @@
             drawSelectCancelBtn.classList.add('hidden');
         }
         drawSelectModal.classList.remove('hidden');
+        modalFocusIdx = drawCount === 3 ? 1 : 0;
+        updateModalFocus();
     }
 
     function closeDrawSelectModal() {
         if (drawSelectModal) drawSelectModal.classList.add('hidden');
+    }
+
+    function openHelpModal() {
+        if (helpModal) helpModal.classList.remove('hidden');
+    }
+
+    function closeHelpModal() {
+        if (helpModal) helpModal.classList.add('hidden');
+    }
+
+    function getVisibleModalButtons() {
+        const btns = [selectDraw1Btn, selectDraw3Btn];
+        if (drawSelectCancelBtn && !drawSelectCancelBtn.classList.contains('hidden')) {
+            btns.push(drawSelectCancelBtn);
+        }
+        return btns.filter(Boolean);
+    }
+
+    function updateModalFocus() {
+        const btns = getVisibleModalButtons();
+        btns.forEach((btn, idx) => {
+            btn.classList.toggle('ring-2', idx === modalFocusIdx);
+            btn.classList.toggle('ring-yellow-300', idx === modalFocusIdx);
+            btn.classList.toggle('ring-offset-2', idx === modalFocusIdx);
+            btn.classList.toggle('ring-offset-stone-950', idx === modalFocusIdx);
+        });
+    }
+
+    function getVisibleVictoryButtons() {
+        const btns = [modalPlayDraw1Btn, modalPlayDraw3Btn];
+        if (modalCloseBtn && !modalCloseBtn.classList.contains('hidden')) {
+            btns.push(modalCloseBtn);
+        }
+        return btns.filter(Boolean);
+    }
+
+    function updateVictoryModalFocus() {
+        const btns = getVisibleVictoryButtons();
+        btns.forEach((btn, idx) => {
+            btn.classList.toggle('ring-2', idx === victoryFocusIdx);
+            btn.classList.toggle('ring-yellow-300', idx === victoryFocusIdx);
+            btn.classList.toggle('ring-offset-2', idx === victoryFocusIdx);
+            btn.classList.toggle('ring-offset-stone-950', idx === victoryFocusIdx);
+        });
     }
 
     // --- 新規ゲーム初期化 ---
@@ -724,6 +786,8 @@
         }
         isAutoCompleting = false;
         historyStack = [];
+        kbCursor = { active: false, row: 0, col: 0, cardIndex: -1 };
+        kbSelected = null;
         score = 0;
         moves = 0;
         recycleCount = 0;
@@ -942,6 +1006,7 @@
     function executeAnimatedMove(source, target, cards, startPos = null) {
         saveState();
         isInteractionLocked = true;
+        kbSelected = null;
 
         // 3ドロー時に捨て札(Waste)から移動する場合、残り枚数に応じて何枚分スライドするかを計算
         let wasteShiftCount = 0;
@@ -1016,6 +1081,7 @@
                 if (target.zone === 'tableau') pendingTableauCountDelta[target.colIndex] = 0;
 
                 isInteractionLocked = false;
+                if (kbCursor.row === 1) normalizeKbTableauIndex();
                 checkAutoCompleteAvailability();
                 checkWinCondition();
                 draw();
@@ -1161,6 +1227,8 @@
         finalTimeEl.textContent = timerEl.textContent;
         finalMovesEl.textContent = moves;
         victoryModal.classList.remove('hidden');
+        victoryFocusIdx = drawCount === 3 ? 1 : 0;
+        updateVictoryModalFocus();
         fitVictoryTitle();
     }
 
@@ -1561,7 +1629,16 @@
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.18)';
         ctx.stroke();
 
-        if (icon || label) {
+        if (icon instanceof Path2D) {
+            const iconSize = w * 0.4;
+            const scale = iconSize / 24;
+            ctx.save();
+            ctx.translate(x + (w - iconSize) / 2, y + (h - iconSize) / 2);
+            ctx.scale(scale, scale);
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
+            ctx.fill(icon);
+            ctx.restore();
+        } else if (icon || label) {
             ctx.fillStyle = 'rgba(255, 255, 255, 0.25)';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
@@ -1576,6 +1653,291 @@
         ctx.restore();
     }
 
+    // 選択・カーソル用のアウトライン描画
+    function drawOutline(x, y, w, h, r, color, lineWidth = 3, gap = 4) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(x - gap, y - gap, w + gap * 2, h + gap * 2, r + gap);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = lineWidth;
+        ctx.shadowColor = color;
+        ctx.shadowBlur = 10;
+        ctx.stroke();
+        ctx.restore();
+    }
+
+    // キーボード選択・カーソル位置の矩形座標を計算
+    function getSelectionRect(sel) {
+        const { cardWidth: cw, cardHeight: ch } = layout;
+        if (sel.zone === 'stock') {
+            const p = getStockPos();
+            return { x: p.x, y: p.y, w: cw, h: ch };
+        }
+        if (sel.zone === 'waste') {
+            const p = getWastePos();
+            return { x: p.x, y: p.y, w: cw, h: ch };
+        }
+        if (sel.zone === 'foundation') {
+            const p = getFoundationPos(sel.colIndex);
+            return { x: p.x, y: p.y, w: cw, h: ch };
+        }
+        if (sel.zone === 'tableau') {
+            const pile = tableau[sel.colIndex] || [];
+            if (pile.length === 0) {
+                const p = getTableauPos(sel.colIndex, 0);
+                return { x: p.x, y: p.y, w: cw, h: ch };
+            }
+            const startIdx = Math.max(0, Math.min(pile.length - 1, sel.cardIndex >= 0 ? sel.cardIndex : pile.length - 1));
+            const p = getTableauPos(sel.colIndex, startIdx);
+            const overlap = currentTableauOverlaps[sel.colIndex] || getColumnOverlapY(pile);
+            let spanHeight = 0;
+            for (let i = startIdx; i < pile.length - 1; i++) {
+                spanHeight += (pile[i] && pile[i].faceUp) ? overlap : layout.tableauFaceDownOverlapY;
+            }
+            return { x: p.x, y: p.y, w: cw, h: ch + spanHeight };
+        }
+        return null;
+    }
+
+    // 現在のキーボードカーソルが指すターゲット情報を取得
+    function getKbCursorTarget() {
+        if (kbCursor.row === 0) {
+            if (kbCursor.col === 0) return { zone: 'stock', colIndex: 0, cardIndex: -1 };
+            if (kbCursor.col === 1) return { zone: 'waste', colIndex: 0, cardIndex: waste.length - 1 };
+            return { zone: 'foundation', colIndex: kbCursor.col - 2, cardIndex: -1 };
+        }
+        const pile = tableau[kbCursor.col] || [];
+        const idx = pile.length === 0 ? -1 : Math.max(0, Math.min(pile.length - 1, kbCursor.cardIndex >= 0 ? kbCursor.cardIndex : pile.length - 1));
+        return { zone: 'tableau', colIndex: kbCursor.col, cardIndex: idx };
+    }
+
+    // 場札列の表向きカード位置へカーソルIndexを補正
+    function normalizeKbTableauIndex() {
+        const pile = tableau[kbCursor.col] || [];
+        if (pile.length === 0) {
+            kbCursor.cardIndex = -1;
+            return;
+        }
+        const firstFaceUp = pile.findIndex(c => c.faceUp);
+        if (firstFaceUp === -1) {
+            kbCursor.cardIndex = pile.length - 1;
+        } else if (kbCursor.cardIndex < firstFaceUp || kbCursor.cardIndex >= pile.length) {
+            kbCursor.cardIndex = pile.length - 1;
+        }
+    }
+
+    // キーボード入力ハンドラ
+    function handleKeyDown(e) {
+        const key = e.key.toLowerCase();
+        // 操作説明モーダル表示中のキーボード操作
+        if (helpModal && !helpModal.classList.contains('hidden')) {
+            if (key === 'escape' || key === 'h' || key === '?' || key === ' ' || key === 'enter' || key === 'backspace' || key === 'delete') {
+                e.preventDefault();
+                closeHelpModal();
+            }
+            return;
+        }
+
+        // ゲーム開始時／新規ゲーム モーダル表示中のキーボード操作
+        if (drawSelectModal && !drawSelectModal.classList.contains('hidden')) {
+            const btns = getVisibleModalButtons();
+            if (key === 'arrowup' || key === 'w' || key === 'arrowleft' || key === 'a') {
+                e.preventDefault();
+                modalFocusIdx = (modalFocusIdx - 1 + btns.length) % btns.length;
+                updateModalFocus();
+            } else if (key === 'arrowdown' || key === 's' || key === 'arrowright' || key === 'd') {
+                e.preventDefault();
+                modalFocusIdx = (modalFocusIdx + 1) % btns.length;
+                updateModalFocus();
+            } else if (key === ' ' || key === 'enter') {
+                e.preventDefault();
+                if (btns[modalFocusIdx]) btns[modalFocusIdx].click();
+            } else if (key === '1') {
+                e.preventDefault();
+                selectDraw1Btn.click();
+            } else if (key === '3') {
+                e.preventDefault();
+                selectDraw3Btn.click();
+            } else if ((key === 'escape' || key === 'backspace' || key === 'delete') && !drawSelectCancelBtn.classList.contains('hidden')) {
+                e.preventDefault();
+                closeDrawSelectModal();
+            }
+            return;
+        }
+
+        if (victoryModal && !victoryModal.classList.contains('hidden')) {
+            const btns = getVisibleVictoryButtons();
+            if (key === 'arrowleft' || key === 'a' || key === 'arrowup' || key === 'w') {
+                e.preventDefault();
+                victoryFocusIdx = (victoryFocusIdx - 1 + btns.length) % btns.length;
+                updateVictoryModalFocus();
+            } else if (key === 'arrowright' || key === 'd' || key === 'arrowdown' || key === 's') {
+                e.preventDefault();
+                victoryFocusIdx = (victoryFocusIdx + 1) % btns.length;
+                updateVictoryModalFocus();
+            } else if (key === ' ' || key === 'enter') {
+                e.preventDefault();
+                if (btns[victoryFocusIdx]) btns[victoryFocusIdx].click();
+            } else if (key === '1') {
+                e.preventDefault();
+                modalPlayDraw1Btn.click();
+            } else if (key === '3') {
+                e.preventDefault();
+                modalPlayDraw3Btn.click();
+            }
+            return;
+        }
+
+        // 操作説明モーダルを開く
+        if (key === 'h' || key === '?') { e.preventDefault(); openHelpModal(); return; }
+
+        // 1/2/3/4 ショートカット（Undo / Restart / Auto / New）
+        if (key === '1') { e.preventDefault(); undo(); return; }
+        if (key === '2') { e.preventDefault(); startNewGame(initialDeckSeed); return; }
+        if (key === '3') { e.preventDefault(); if (!autoCompleteBtn.classList.contains('hidden')) triggerAutoComplete(); return; }
+        if (key === '4') { e.preventDefault(); openDrawSelectModal(true); return; }
+
+        if (isGameWon || isInteractionLocked || activeAnimations.length > 0) return;
+
+        // キャンセル（Backspace / Delete）
+        if (key === 'backspace' || key === 'delete') {
+            e.preventDefault();
+            if (kbSelected) {
+                kbSelected = null;
+                draw();
+            }
+            return;
+        }
+
+        // 移動（WASD / 矢印キー）
+        const isMoveKey = ['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's'].includes(key);
+        if (isMoveKey) {
+            e.preventDefault();
+            if (!kbCursor.active) {
+                kbCursor.active = true;
+                kbCursor.row = 0;
+                kbCursor.col = 0;
+                kbCursor.cardIndex = -1;
+                draw();
+                return;
+            }
+            kbCursor.active = true;
+            if (key === 'arrowleft' || key === 'a') {
+                const maxCol = kbCursor.row === 0 ? 5 : 6;
+                if (e.shiftKey && kbCursor.col === 0) {
+                    kbCursor.row = kbCursor.row === 0 ? 1 : 0;
+                    kbCursor.col = kbCursor.row === 0 ? 5 : 6;
+                } else {
+                    kbCursor.col = (kbCursor.col - 1 + maxCol + 1) % (maxCol + 1);
+                }
+                if (kbCursor.row === 1) { kbCursor.cardIndex = -1; normalizeKbTableauIndex(); }
+            } else if (key === 'arrowright' || key === 'd') {
+                const maxCol = kbCursor.row === 0 ? 5 : 6;
+                if (e.shiftKey && kbCursor.col === maxCol) {
+                    kbCursor.row = kbCursor.row === 0 ? 1 : 0;
+                    kbCursor.col = 0;
+                } else {
+                    kbCursor.col = (kbCursor.col + 1) % (maxCol + 1);
+                }
+                if (kbCursor.row === 1) { kbCursor.cardIndex = -1; normalizeKbTableauIndex(); }
+            } else if (key === 'arrowup' || key === 'w') {
+                if (kbCursor.row === 1) {
+                    const pile = tableau[kbCursor.col] || [];
+                    normalizeKbTableauIndex();
+                    const firstFaceUp = pile.findIndex(c => c.faceUp);
+                    if (!e.shiftKey && !kbSelected && firstFaceUp !== -1 && kbCursor.cardIndex > firstFaceUp) {
+                        kbCursor.cardIndex--;
+                    } else {
+                        kbCursor.row = 0;
+                        kbCursor.col = kbCursor.col <= 1 ? kbCursor.col : Math.min(5, kbCursor.col - 1);
+                    }
+                } else if (e.shiftKey) {
+                    kbCursor.row = 1;
+                    kbCursor.col = kbCursor.col <= 1 ? kbCursor.col : Math.min(6, kbCursor.col + 1);
+                    kbCursor.cardIndex = -1;
+                    normalizeKbTableauIndex();
+                }
+            } else if (key === 'arrowdown' || key === 's') {
+                if (kbCursor.row === 0) {
+                    kbCursor.row = 1;
+                    kbCursor.col = kbCursor.col <= 1 ? kbCursor.col : Math.min(6, kbCursor.col + 1);
+                    kbCursor.cardIndex = -1;
+                    normalizeKbTableauIndex();
+                } else {
+                    const pile = tableau[kbCursor.col] || [];
+                    normalizeKbTableauIndex();
+                    if (e.shiftKey) {
+                        kbCursor.cardIndex = pile.length - 1;
+                        normalizeKbTableauIndex();
+                    } else if (!kbSelected && kbCursor.cardIndex < pile.length - 1) {
+                        kbCursor.cardIndex++;
+                    }
+                }
+            }
+            draw();
+            return;
+        }
+
+        // 決定（Space / Enter）
+        if (key === ' ' || key === 'enter') {
+            e.preventDefault();
+            kbCursor.active = true;
+            const target = getKbCursorTarget();
+
+            if (target.zone === 'stock') {
+                kbSelected = null;
+                handleStockClick();
+                return;
+            }
+
+            // すでにカードを選択中なら移動先として判定
+            if (kbSelected) {
+                const isSame = kbSelected.zone === target.zone &&
+                               kbSelected.colIndex === target.colIndex &&
+                               (target.zone !== 'tableau' || kbSelected.cardIndex === target.cardIndex);
+                if (isSame) {
+                    // 同じカードでもう一度決定 -> ダブルクリック相当のオートムーブ
+                    const card = kbSelected.cards[0];
+                    const src = { zone: kbSelected.zone, colIndex: kbSelected.colIndex, cardIndex: kbSelected.cardIndex };
+                    kbSelected = null;
+                    if (tryAutoMoveCard(card, src)) {
+                        return;
+                    }
+                    draw();
+                    return;
+                }
+                const firstCard = kbSelected.cards[0];
+                if (target.zone === 'foundation' && kbSelected.cards.length === 1 && canMoveToFoundation(firstCard, target.colIndex)) {
+                    executeAnimatedMove(kbSelected, { zone: 'foundation', colIndex: target.colIndex }, kbSelected.cards);
+                    return;
+                }
+                if (target.zone === 'tableau' && canMoveToTableau(firstCard, target.colIndex)) {
+                    executeAnimatedMove(kbSelected, { zone: 'tableau', colIndex: target.colIndex }, kbSelected.cards);
+                    return;
+                }
+                // 無効な移動先の場合は選択を解除
+                kbSelected = null;
+                draw();
+                return;
+            }
+
+            // 未選択ならカーソル位置のカードを選択
+            if (target.zone === 'waste' && waste.length > 0) {
+                kbSelected = { zone: 'waste', colIndex: 0, cardIndex: waste.length - 1, cards: [waste[waste.length - 1]] };
+            } else if (target.zone === 'foundation' && foundations[target.colIndex].length > 0) {
+                const pile = foundations[target.colIndex];
+                kbSelected = { zone: 'foundation', colIndex: target.colIndex, cardIndex: pile.length - 1, cards: [pile[pile.length - 1]] };
+            } else if (target.zone === 'tableau' && tableau[target.colIndex].length > 0) {
+                const pile = tableau[target.colIndex];
+                const card = pile[target.cardIndex];
+                if (card && card.faceUp) {
+                    kbSelected = { zone: 'tableau', colIndex: target.colIndex, cardIndex: target.cardIndex, cards: pile.slice(target.cardIndex) };
+                }
+            }
+            draw();
+        }
+    }
+
     function draw() {
         const w = container.clientWidth;
         const h = container.clientHeight;
@@ -1586,7 +1948,7 @@
         // 1. 山札 (Stock)
         const stockPos = getStockPos();
         if (stock.length === 0) {
-            drawEmptySlot(stockPos.x, stockPos.y, cw, ch, cr, '↻');
+            drawEmptySlot(stockPos.x, stockPos.y, cw, ch, cr, '', restartIconPath);
         } else {
             // Undoアニメーションで山札へ戻っている最中のカード枚数を除いた厚みで描画
             let hiddenStockCount = 0;
@@ -1767,6 +2129,22 @@
                         cy += layout.tableauFaceDownOverlapY;
                     }
                 }
+            }
+        }
+
+        // 4.5. 選択中・カーソル中のカードアウトライン描画
+        const outlineGap = Math.max(2, Math.min(4, Math.round(cw * 0.045)));
+        if (kbSelected) {
+            const selRect = getSelectionRect(kbSelected);
+            if (selRect) {
+                drawOutline(selRect.x, selRect.y, selRect.w, selRect.h, cr, '#22d3ee', Math.max(2.5, Math.min(3.5, outlineGap * 0.9)), outlineGap);
+            }
+        }
+        if (kbCursor.active) {
+            const curTarget = getKbCursorTarget();
+            const curRect = getSelectionRect(curTarget);
+            if (curRect) {
+                drawOutline(curRect.x, curRect.y, curRect.w, curRect.h, cr, '#facc15', Math.max(2, Math.min(2.5, outlineGap * 0.7)), outlineGap);
             }
         }
 
@@ -2005,11 +2383,31 @@
 
         // 山札クリック
         if (hit.zone === 'stock') {
+            kbCursor.active = false;
+            kbSelected = null;
             handleStockClick();
             return;
         }
 
-        if (!hit.card || !hit.card.faceUp) return;
+        if (!hit.card || !hit.card.faceUp) {
+            if (kbCursor.active || kbSelected) {
+                kbCursor.active = false;
+                kbSelected = null;
+                draw();
+            }
+            return;
+        }
+
+        // 単クリック／単タップされたカードに選択枠を表示
+        kbCursor.active = true;
+        if (hit.zone === 'waste') {
+            kbCursor.row = 0; kbCursor.col = 1; kbCursor.cardIndex = -1;
+        } else if (hit.zone === 'foundation') {
+            kbCursor.row = 0; kbCursor.col = hit.colIndex + 2; kbCursor.cardIndex = -1;
+        } else if (hit.zone === 'tableau') {
+            kbCursor.row = 1; kbCursor.col = hit.colIndex; kbCursor.cardIndex = hit.cardIndex;
+        }
+        draw();
 
         // ドラッグ待機状態（まだアクティブにはせず、しきい値以上の移動でアクティブ化）
         drag.pending = true;
@@ -2162,6 +2560,7 @@
     canvas.addEventListener('mousedown', handlePointerDown);
     window.addEventListener('mousemove', handlePointerMove);
     window.addEventListener('mouseup', handlePointerUp);
+    window.addEventListener('keydown', handleKeyDown);
     canvas.addEventListener('dblclick', handleCanvasDblClick);
 
     canvas.addEventListener('touchstart', (e) => {
@@ -2203,6 +2602,15 @@
     drawSelectCancelBtn.addEventListener('click', () => {
         closeDrawSelectModal();
     });
+
+    if (helpBtn) helpBtn.addEventListener('click', openHelpModal);
+    if (helpCloseBtn) helpCloseBtn.addEventListener('click', closeHelpModal);
+    if (helpCloseFooterBtn) helpCloseFooterBtn.addEventListener('click', closeHelpModal);
+    if (helpModal) {
+        helpModal.addEventListener('click', (e) => {
+            if (e.target === helpModal) closeHelpModal();
+        });
+    }
 
     undoBtn.addEventListener('click', undo);
 
