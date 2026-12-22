@@ -85,6 +85,8 @@ function createInitialState() {
         floor: 1,
         stage: 1,
         maxFloorReached: 1,
+        maxStageReached: 1,
+        clearedStages: {},
         endlessUnlocked: false,
         stageLocked: false,
 
@@ -197,7 +199,7 @@ function formatNum(n) {
 function addLog(msg, colorClass = 'text-zinc-300') {
     const logEl = document.getElementById('ui-log');
     const div = document.createElement('div');
-    div.className = colorClass;
+    div.className = `log-entry ${colorClass}`;
     div.textContent = msg;
     logEl.prepend(div);
     while (logEl.children.length > 20) {
@@ -532,6 +534,14 @@ function getCurrentBiome() {
     return BIOMES[idx];
 }
 
+// 指定ステージがクリア済みか判定（1回でも撃破していればtrue）
+function isStageCleared(floor, stage) {
+    if (state.clearedStages && state.clearedStages[`${floor}-${stage}`]) return true;
+    if (floor < state.maxFloorReached) return true;
+    if (floor === state.maxFloorReached && stage < (state.maxStageReached || 1)) return true;
+    return false;
+}
+
 function spawnEnemy() {
     const isBoss = state.stage === 5;
     const f = state.floor;
@@ -661,6 +671,10 @@ function onEnemyDefeated() {
     state.stats.kills++;
     if (e.isBoss) state.stats.bossKills++;
 
+    // 1回でもモンスターを倒したらそのステージをクリア済みとして記録
+    if (!state.clearedStages) state.clearedStages = {};
+    state.clearedStages[`${state.floor}-${state.stage}`] = true;
+
     // レベルアップ判定
     while (state.exp >= state.expToNext) {
         state.exp -= state.expToNext;
@@ -683,6 +697,7 @@ function onEnemyDefeated() {
             state.inventory.unshift(item);
             state.stats.drops++;
             addLog(`ドロップ: [${r.name}] ${item.name}`, r.textClass);
+            prependInventoryItem(item);
             if (!(state.settings && state.settings.liteMode)) {
                 runtime.dropEffects.push({
                     x: canvas.width * 0.72,
@@ -695,13 +710,15 @@ function onEnemyDefeated() {
             state.gold += item.sellValue;
             addLog(`荷物満杯のため自動売却: +${formatNum(item.sellValue)}G`, 'text-zinc-500');
         }
-        renderInventoryUI();
     }
 
     // ステージ進行処理
     if (!state.stageLocked) {
         if (state.stage < 5) {
             state.stage++;
+            if (state.floor === state.maxFloorReached && state.stage > (state.maxStageReached || 1)) {
+                state.maxStageReached = state.stage;
+            }
         } else {
             // 100階層クリアお祝い
             if (state.floor === 100 && !state.endlessUnlocked) {
@@ -724,6 +741,7 @@ function onEnemyDefeated() {
             state.stage = 1;
             if (state.floor > state.maxFloorReached) {
                 state.maxFloorReached = state.floor;
+                state.maxStageReached = 1;
             }
         }
     }
@@ -858,6 +876,7 @@ function renderCanvas(dt) {
     const biome = getCurrentBiome();
     const now = performance.now() / 1000;
     const groundY = h * 0.84;
+    const scale = Math.max(0.55, Math.min(1.0, h / 260));
 
     ctx.save();
     if (runtime.shakeTime > 0 && (!state.settings || state.settings.screenShake !== false)) {
@@ -888,18 +907,23 @@ function renderCanvas(dt) {
     const py = groundY;
     const pBob = Math.sin(now * 3.5) * 2;
     const capeWave = Math.sin(now * 5.0) * 5;
+
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.scale(scale, scale);
+
     // 影
     ctx.fillStyle = 'rgba(0,0,0,0.45)';
     ctx.beginPath();
-    ctx.ellipse(px, py + 3, 26, 7, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 3, 26, 7, 0, 0, Math.PI * 2);
     ctx.fill();
     
     // マント（なびき）
     ctx.fillStyle = '#7f1d1d';
     ctx.beginPath();
-    ctx.moveTo(px - 10, py - 48 + pBob);
-    ctx.quadraticCurveTo(px - 28, py - 28 + capeWave * 0.5, px - 34 + capeWave, py - 8);
-    ctx.lineTo(px - 10, py - 12);
+    ctx.moveTo(-10, -48 + pBob);
+    ctx.quadraticCurveTo(-28, -28 + capeWave * 0.5, -34 + capeWave, -8);
+    ctx.lineTo(-10, -12);
     ctx.closePath();
     ctx.fill();
     ctx.strokeStyle = '#b91c1c';
@@ -908,72 +932,74 @@ function renderCanvas(dt) {
 
     // 脚・ブーツ
     ctx.fillStyle = '#1e293b';
-    ctx.fillRect(px - 11, py - 16, 9, 16);
-    ctx.fillRect(px + 2, py - 16, 9, 16);
+    ctx.fillRect(-11, -16, 9, 16);
+    ctx.fillRect(2, -16, 9, 16);
     ctx.fillStyle = '#475569';
-    ctx.fillRect(px - 12, py - 6, 11, 6);
-    ctx.fillRect(px + 2, py - 6, 11, 6);
+    ctx.fillRect(-12, -6, 11, 6);
+    ctx.fillRect(2, -6, 11, 6);
 
     // 胴体（アーマー）
     ctx.fillStyle = '#334155';
     ctx.beginPath();
-    ctx.roundRect(px - 15, py - 50 + pBob, 30, 36, 6);
+    ctx.roundRect(-15, -50 + pBob, 30, 36, 6);
     ctx.fill();
     // 胸当てハイライト & ベルト
     ctx.fillStyle = '#64748b';
-    ctx.fillRect(px - 11, py - 46 + pBob, 22, 16);
+    ctx.fillRect(-11, -46 + pBob, 22, 16);
     ctx.fillStyle = '#92400e';
-    ctx.fillRect(px - 15, py - 24 + pBob, 30, 5);
+    ctx.fillRect(-15, -24 + pBob, 30, 5);
     ctx.fillStyle = '#fbbf24';
-    ctx.fillRect(px - 4, py - 25 + pBob, 8, 7);
+    ctx.fillRect(-4, -25 + pBob, 8, 7);
 
     // 肩当て
     ctx.fillStyle = '#94a3b8';
     ctx.beginPath();
-    ctx.arc(px - 15, py - 44 + pBob, 7, Math.PI * 0.8, Math.PI * 2.1);
-    ctx.arc(px + 15, py - 44 + pBob, 7, -Math.PI * 0.1, Math.PI * 1.2);
+    ctx.arc(-15, -44 + pBob, 7, Math.PI * 0.8, Math.PI * 2.1);
+    ctx.arc(15, -44 + pBob, 7, -Math.PI * 0.1, Math.PI * 1.2);
     ctx.fill();
     
     // 頭部（兜・バイザー）
     ctx.fillStyle = '#e2e8f0';
     ctx.beginPath();
-    ctx.arc(px, py - 62 + pBob, 14, 0, Math.PI * 2);
+    ctx.arc(0, -62 + pBob, 14, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#475569';
     ctx.beginPath();
-    ctx.arc(px, py - 64 + pBob, 14, Math.PI, Math.PI * 2);
+    ctx.arc(0, -64 + pBob, 14, Math.PI, Math.PI * 2);
     ctx.fill();
     // 兜のスリット & 眼光
     ctx.fillStyle = '#0f172a';
-    ctx.fillRect(px - 4, py - 65 + pBob, 15, 6);
+    ctx.fillRect(-4, -65 + pBob, 15, 6);
     ctx.fillStyle = '#38bdf8';
-    ctx.fillRect(px + 4, py - 63 + pBob, 4, 2);
+    ctx.fillRect(4, -63 + pBob, 4, 2);
 
     // 装備武器
     const mainW = state.equipped.mainWeapon ? state.equipped.mainWeapon.weaponTypeId : 'sword';
-    drawWeapon(px + 8, py - 30 + pBob, mainW);
+    drawWeapon(8, -30 + pBob, mainW);
+    ctx.restore();
 
     // プレイヤーHPバー（モンスターと同様に頭上に描画）
+    const barH = Math.max(9, Math.round(12 * scale));
     const pBarW = Math.min(180, w * 0.34);
     const pBarX = px - pBarW / 2;
-    const pBarY = py - 94 + pBob;
+    const pBarY = py - Math.round(94 * scale) + pBob * scale;
     const pHpRatio = Math.max(0, Math.min(1, runtime.playerHp / runtime.playerMaxHp));
 
     ctx.fillStyle = 'rgba(0,0,0,0.75)';
-    ctx.fillRect(pBarX, pBarY, pBarW, 12);
+    ctx.fillRect(pBarX, pBarY, pBarW, barH);
     ctx.fillStyle = '#10b981';
-    ctx.fillRect(pBarX, pBarY, pBarW * pHpRatio, 12);
+    ctx.fillRect(pBarX, pBarY, pBarW * pHpRatio, barH);
     ctx.strokeStyle = '#52525b';
     ctx.lineWidth = 1;
-    ctx.strokeRect(pBarX, pBarY, pBarW, 12);
+    ctx.strokeRect(pBarX, pBarY, pBarW, barH);
 
     ctx.fillStyle = '#f4f4f5';
-    ctx.font = 'bold 12px "Noto Sans JP", sans-serif';
+    ctx.font = `bold ${Math.max(10, Math.round(12 * scale))}px "Noto Sans JP", sans-serif`;
     ctx.textAlign = 'center';
     const pName = (state.settings && state.settings.playerName) ? state.settings.playerName : 'プレイヤー';
-    ctx.fillText(`Lv.${state.level} ${pName}`, px, pBarY - 6);
-    ctx.font = 'bold 10px sans-serif';
-    ctx.fillText(`${formatNum(Math.ceil(runtime.playerHp))} / ${formatNum(runtime.playerMaxHp)}`, px, pBarY + 10);
+    ctx.fillText(`Lv.${state.level} ${pName}`, px, pBarY - 4);
+    ctx.font = `bold ${Math.max(8, Math.round(10 * scale))}px sans-serif`;
+    ctx.fillText(`${formatNum(Math.ceil(runtime.playerHp))} / ${formatNum(runtime.playerMaxHp)}`, px, pBarY + barH - 2);
 
     // モンスター種別ごとの詳細描画ヘルパー
     function drawEnemyBody(e, ex, ey, size, eBob, biome, now) {
@@ -1196,15 +1222,15 @@ function renderCanvas(dt) {
     // 敵モンスター
     if (runtime.enemy) {
         const e = runtime.enemy;
-        const size = e.isBoss ? 54 : 36;
+        const size = (e.isBoss ? 54 : 36) * scale;
         const ex = w * 0.72 + (runtime.enemyHitAnim > 0 ? Math.sin(runtime.enemyHitAnim * 20) * 6 : 0);
         const ey = groundY;
-        const eBob = e.shape === 1 ? Math.sin(now * 3.0) * 6 - 6 : Math.sin(now * 4.0) * 2.5;
+        const eBob = (e.shape === 1 ? Math.sin(now * 3.0) * 6 - 6 : Math.sin(now * 4.0) * 2.5) * scale;
 
         // 影
         ctx.fillStyle = 'rgba(0,0,0,0.5)';
         ctx.beginPath();
-        ctx.ellipse(ex, ey + 4, size * 0.85, 9, 0, 0, Math.PI * 2);
+        ctx.ellipse(ex, ey + 4 * scale, size * 0.85, 9 * scale, 0, 0, Math.PI * 2);
         ctx.fill();
 
         // ボスオーラ
@@ -1226,13 +1252,13 @@ function renderCanvas(dt) {
             const cy = ey - size * 1.82 + eBob;
             ctx.fillStyle = '#fbbf24';
             ctx.beginPath();
-            ctx.moveTo(ex - 18, cy);
-            ctx.lineTo(ex - 20, cy - 16);
-            ctx.lineTo(ex - 8, cy - 8);
-            ctx.lineTo(ex, cy - 20);
-            ctx.lineTo(ex + 8, cy - 8);
-            ctx.lineTo(ex + 20, cy - 16);
-            ctx.lineTo(ex + 18, cy);
+            ctx.moveTo(ex - 18 * scale, cy);
+            ctx.lineTo(ex - 20 * scale, cy - 16 * scale);
+            ctx.lineTo(ex - 8 * scale, cy - 8 * scale);
+            ctx.lineTo(ex, cy - 20 * scale);
+            ctx.lineTo(ex + 8 * scale, cy - 8 * scale);
+            ctx.lineTo(ex + 20 * scale, cy - 16 * scale);
+            ctx.lineTo(ex + 18 * scale, cy);
             ctx.closePath();
             ctx.fill();
         }
@@ -1268,11 +1294,11 @@ function renderCanvas(dt) {
         ctx.fillStyle = e.isBoss ? '#fde047' : '#fef2f2';
         for (const ed of eyeDefs) {
             ctx.beginPath();
-            ctx.arc(ex + ed.x, ey + ed.y + eBob, e.isBoss ? 5.5 : 3.8, 0, Math.PI * 2);
+            ctx.arc(ex + ed.x, ey + ed.y + eBob, (e.isBoss ? 5.5 : 3.8) * scale, 0, Math.PI * 2);
             ctx.fill();
             ctx.fillStyle = e.isBoss ? '#7f1d1d' : '#18181b';
             ctx.beginPath();
-            ctx.arc(ex + ed.x - 1, ey + ed.y + eBob, e.isBoss ? 2.2 : 1.4, 0, Math.PI * 2);
+            ctx.arc(ex + ed.x - scale, ey + ed.y + eBob, (e.isBoss ? 2.2 : 1.4) * scale, 0, Math.PI * 2);
             ctx.fill();
             ctx.fillStyle = e.isBoss ? '#fde047' : '#fef2f2';
         }
@@ -1280,7 +1306,7 @@ function renderCanvas(dt) {
         // 敵HPバー
         const barW = Math.min(180, w * 0.34);
         const barX = ex - barW / 2;
-        const barY = ey - size * 1.95 - (e.isBoss ? 26 : 16);
+        const barY = ey - size * 1.95 - (e.isBoss ? 26 : 16) * scale;
         const hpRatio = Math.max(0, e.hp / e.maxHp);
 
         ctx.fillStyle = 'rgba(0,0,0,0.75)';
@@ -1374,10 +1400,34 @@ function updateStageUI() {
     const biome = getCurrentBiome();
     document.getElementById('ui-theme-badge').textContent = biome.name;
     document.getElementById('ui-floor').textContent = `${state.floor}階層`;
-    document.getElementById('ui-stage').textContent = `ステージ ${state.stage}/5`;
-    document.getElementById('ui-boss-badge').classList.toggle('hidden', state.stage !== 5);
     document.getElementById('ui-endless-badge').classList.toggle('hidden', state.floor <= 100);
     document.getElementById('input-jump-floor').value = `${state.floor}-${state.stage}`;
+
+    // ステージ進捗インジケーター（●─●─◎─○─○BOSS）
+    const stageEl = document.getElementById('ui-stage');
+    if (stageEl) {
+        const dots = [];
+        for (let i = 1; i <= 5; i++) {
+            if (i < state.stage) {
+                dots.push('<span class="text-amber-400">●</span>');
+            } else if (i === state.stage) {
+                dots.push(i === 5 ? '<span class="text-red-400 font-bold animate-pulse">●</span>' : '<span class="text-sky-300 font-bold animate-pulse">●</span>');
+            } else {
+                dots.push('<span class="font-bold text-zinc-400">○</span>');
+            }
+        }
+        const bossClass = state.stage === 5 ? 'text-red-300 font-bold animate-pulse' : 'text-zinc-500';
+        stageEl.innerHTML = `${dots.join('<span class="text-[5px] font-bold text-zinc-300">━</span>')}<span class="ml-1 text-[10px] sm:text-xs ${bossClass}">BOSS</span>`;
+    }
+
+    // ▶ボタンの有効/無効（未クリア時は無効表示）
+    const nextBtn = document.getElementById('btn-next-stage');
+    if (nextBtn) {
+        const canNext = isStageCleared(state.floor, state.stage);
+        nextBtn.disabled = !canNext;
+        nextBtn.classList.toggle('opacity-40', !canNext);
+        nextBtn.classList.toggle('cursor-not-allowed', !canNext);
+    }
 
     const lockIcon = document.getElementById('ui-lock-icon');
     //const lockText = document.getElementById('ui-lock-text');
@@ -1478,6 +1528,50 @@ function renderEquippedAll() {
     }
 }
 
+function createInventoryItemElement(item) {
+    const r = RARITIES[item.rarityIdx];
+    const row = document.createElement('div');
+    row.dataset.itemId = item.id;
+    row.className = `p-1.5 rounded-lg border ${r.bg} ${r.border} flex flex-col justify-between gap-1.5 min-w-0`;
+    row.innerHTML = `
+      <div class="min-w-0">
+        <div class="flex items-center gap-1">
+          ${item.icon}
+          <span class="text-[11px] font-bold truncate ${r.textClass}">${item.name}</span>
+        </div>
+        <div class="text-[9px] text-zinc-200 mt-0.5 truncate">${formatStatsInline(item.stats)}</div>
+        <div class="mt-0.5">${getComparisonHTML(item)}</div>
+      </div>
+      <div class="flex gap-1 shrink-0">
+        <button data-equip="${item.id}" class="flex-1 text-[9px] px-1.5 py-1 rounded bg-amber-700 hover:bg-amber-600 text-white font-bold transition">装備</button>
+        <button data-sell="${item.id}" class="flex-1 text-[9px] px-1.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border border-zinc-700 transition">${formatNum(item.sellValue)}G</button>
+      </div>
+    `;
+    return row;
+}
+
+// ドロップ時に既存DOMを壊さず1件だけ追加する
+function prependInventoryItem(item) {
+    document.getElementById('ui-inv-count').textContent = `(${state.inventory.length}/${MAX_INVENTORY})`;
+    // フィルタに一致しない場合は件数だけ更新
+    if (invFilter !== 'all' && item.slotType !== invFilter) return;
+    // レア度ソート時や昇順時は並び順が崩れるため再描画せず、標準(入手順・降順)なら先頭に差し込む
+    if (invSort !== 'obtained' || invSortAsc) {
+        // ただしボタンを押下中でなければ更新
+        if (!document.activeElement || !document.getElementById('inventory-list').contains(document.activeElement)) {
+            renderInventoryUI();
+        }
+        return;
+    }
+    const invList = document.getElementById('inventory-list');
+    if (!invList) return;
+    // 「所持品はありません」の空表示があれば消す
+    if (invList.children.length === 1 && !invList.firstElementChild.dataset.itemId) {
+        invList.innerHTML = '';
+    }
+    invList.prepend(createInventoryItemElement(item));
+}
+
 function renderInventoryUI() {
     // 自動売却設定チェックボックス
     const autoSellEl = document.getElementById('auto-sell-settings');
@@ -1524,32 +1618,8 @@ function renderInventoryUI() {
     }
 
     for (const item of sorted) {
-        const r = RARITIES[item.rarityIdx];
-        const row = document.createElement('div');
-        row.className = `p-1.5 rounded-lg border ${r.bg} ${r.border} flex flex-col justify-between gap-1.5 min-w-0`;
-        row.innerHTML = `
-          <div class="min-w-0">
-            <div class="flex items-center gap-1">
-              ${item.icon}
-              <span class="text-[11px] font-bold truncate ${r.textClass}">${item.name}</span>
-            </div>
-            <div class="text-[9px] text-zinc-200 mt-0.5 truncate">${formatStatsInline(item.stats)}</div>
-            <div class="mt-0.5">${getComparisonHTML(item)}</div>
-          </div>
-          <div class="flex gap-1 shrink-0">
-            <button data-equip="${item.id}" class="flex-1 text-[9px] px-1.5 py-1 rounded bg-amber-700 hover:bg-amber-600 text-white font-bold transition">装備</button>
-            <button data-sell="${item.id}" class="flex-1 text-[9px] px-1.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border border-zinc-700 transition">${formatNum(item.sellValue)}G</button>
-          </div>
-        `;
-        invList.appendChild(row);
+        invList.appendChild(createInventoryItemElement(item));
     }
-
-    invList.querySelectorAll('[data-equip]').forEach(btn => {
-        btn.onclick = () => equipItem(btn.dataset.equip);
-    });
-    invList.querySelectorAll('[data-sell]').forEach(btn => {
-        btn.onclick = () => sellItem(btn.dataset.sell);
-    });
 }
 
 function renderEquipUI() {
@@ -1637,6 +1707,7 @@ function loadGame() {
         state.equipped = Object.assign(createInitialState().equipped, parsed.equipped || {});
         state.autoSell = Object.assign(createInitialState().autoSell, parsed.autoSell || {});
         state.settings = Object.assign(createInitialState().settings, parsed.settings || {});
+        state.clearedStages = Object.assign({}, parsed.clearedStages || {});
         state.stats = Object.assign(createInitialState().stats, parsed.stats || {});
 
         // 並び替え設定をランタイム変数に反映
@@ -1832,6 +1903,19 @@ function init() {
         document.getElementById('start-screen').classList.add('hidden');
     });
 
+    // 開始画面：あそびかた
+    document.getElementById('btn-start-help').addEventListener('click', () => {
+        showModal(
+            'あそびかた',
+            '・自動攻撃でモンスターと戦います。戦闘画面をタップすると追加攻撃！\n' +
+            '・敵を倒すとゴールド・経験値・装備がドロップします。\n' +
+            '・「装備・荷物」タブで装備を付け替えたり、不要な装備を売却できます。\n' +
+            '・「ステータス強化」タブでゴールドを使って基本ステータスを強化できます。\n' +
+            '・各階層の5ステージ目はBOSS戦！100階層制覇でエンドレスモードが解放されます。',
+            [{ text: '閉じる', className: 'bg-amber-700 hover:bg-amber-600 text-white' }]
+        );
+    });
+
     // 設定モーダル
     const settingsModal = document.getElementById('settings-modal');
     const openSettings = () => {
@@ -1889,8 +1973,27 @@ function init() {
 
     // 階層・ステージ移動 (1-1形式)
     function moveToStage(floor, stage) {
-        let f = Math.max(1, Math.min(floor, state.maxFloorReached));
+        let f = Math.max(1, floor);
         let s = Math.max(1, Math.min(5, stage));
+
+        // 次の階層へ移動しようとした場合、前の階層のボス(5ステージ目)がクリア済みなら許可
+        if (f > state.maxFloorReached) {
+            if (f === state.maxFloorReached + 1 && isStageCleared(f - 1, 5)) {
+                state.maxFloorReached = f;
+                state.maxStageReached = 1;
+            } else {
+                f = state.maxFloorReached;
+            }
+        }
+
+        // 最高到達階層で未到達ステージへ移動しようとした場合、直前のステージがクリア済みなら許可
+        if (f === state.maxFloorReached && s > (state.maxStageReached || 1)) {
+            if (!isStageCleared(f, s - 1)) {
+                s = state.maxStageReached || 1;
+            } else {
+                state.maxStageReached = s;
+            }
+        }
         state.floor = f;
         state.stage = s;
         spawnEnemy();
@@ -1916,9 +2019,11 @@ function init() {
     });
 
     document.getElementById('btn-next-stage').addEventListener('click', () => {
+        // 未クリアの場合は何もしない
+        if (!isStageCleared(state.floor, state.stage)) return;
         if (state.stage < 5) {
             moveToStage(state.floor, state.stage + 1);
-        } else if (state.floor < state.maxFloorReached) {
+        } else {
             moveToStage(state.floor + 1, 1);
         }
     });
@@ -1927,6 +2032,19 @@ function init() {
     document.getElementById('btn-sell-common').addEventListener('click', () => bulkSell(0));
     document.getElementById('btn-sell-uncommon').addEventListener('click', () => bulkSell(1));
     document.getElementById('btn-sell-rare').addEventListener('click', () => bulkSell(2));
+
+    // 所持品リストのクリックをイベント委譲で処理（ドロップ再描画による押下抜け防止）
+    document.getElementById('inventory-list').addEventListener('click', (e) => {
+        const equipBtn = e.target.closest('[data-equip]');
+        if (equipBtn) {
+            equipItem(equipBtn.dataset.equip);
+            return;
+        }
+        const sellBtn = e.target.closest('[data-sell]');
+        if (sellBtn) {
+            sellItem(sellBtn.dataset.sell);
+        }
+    });
 
     // 所持品フィルタタブ
     document.querySelectorAll('.inv-filter-btn').forEach(btn => {
@@ -1961,6 +2079,8 @@ function init() {
         if (!state.settings) state.settings = { showLog: true, invSort, invSortAsc };
         state.settings.showLog = state.settings.showLog === false;
         applyLogVisibility();
+        resizeCanvas();
+        renderCanvas(0);
         saveGame();
     });
 

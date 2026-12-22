@@ -10,18 +10,18 @@
 <body class="h-[100dvh] overflow-hidden flex flex-col bg-zinc-950 text-zinc-100">
 
   <!-- ヘッダー -->
-  <header class="bg-zinc-900/90 border-b border-zinc-800 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 sticky top-0 z-20 backdrop-blur">
-    <div class="flex items-center gap-3">
-      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-amber-600 to-red-800 flex items-center justify-center shadow-lg border border-amber-400/30">
+  <header class="bg-zinc-900/90 border-b border-zinc-800 px-2.5 sm:px-4 py-1.5 sm:py-2.5 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2 sticky top-0 z-20 backdrop-blur">
+    <div class="flex items-center gap-1.5 sm:gap-3">
+      <div class="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-gradient-to-br from-amber-600 to-red-800 flex items-center justify-center shadow-lg border border-amber-400/30">
         <span id="ui-title-icon" class="text-amber-100 flex items-center justify-center"></span>
       </div>
       <div>
-        <h1 class="text-base sm:text-lg font-bold font-fantasy tracking-wide text-amber-100 leading-tight">深淵の剣と魔導書</h1>
-        <p class="text-[11px] text-zinc-400">ハクスラ × クリッカー RPG</p>
+        <h1 class="text-sm sm:text-lg font-bold font-fantasy tracking-wide text-amber-100 leading-tight">深淵の剣と魔導書</h1>
+        <p class="hidden sm:block text-[11px] text-zinc-400">ハクスラ × クリッカー RPG</p>
       </div>
     </div>
 
-    <div class="flex items-center gap-3 text-xs sm:text-sm">
+    <div class="flex items-center gap-1.5 sm:gap-3 text-xs sm:text-sm">
       <div class="bg-zinc-950 border border-zinc-800 px-3 py-1 rounded-full flex items-center gap-1.5">
         <span id="ui-gold-icon" class="flex items-center"></span>
         <span id="ui-gold" class="font-bold text-amber-200 tabular-nums">0</span>
@@ -43,13 +43,13 @@
   </header>
 
   <!-- メインレイアウト -->
-  <main class="flex-1 min-h-0 max-w-7xl w-full mx-auto p-2 sm:p-3 flex flex-col lg:grid lg:grid-cols-12 gap-2 sm:gap-3 overflow-hidden">
+  <main class="flex-1 min-h-0 max-w-7xl w-full mx-auto p-1.5 sm:p-3 flex flex-col lg:grid lg:grid-cols-12 gap-1.5 sm:gap-3 overflow-hidden">
 
     <!-- 左側: 戦闘Canvas & ステージ制御 & ステータス概要 -->
-    <section class="lg:col-span-7 flex flex-col gap-2 shrink-0 lg:shrink lg:min-h-0">
+    <section class="lg:col-span-7 flex flex-col gap-1.5 sm:gap-2 shrink-0 lg:shrink lg:min-h-0">
 
       <!-- 階層・ステージバー -->
-      <div class="bg-zinc-900 border border-zinc-800 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
+      <div class="bg-zinc-900 border border-zinc-800 rounded-xl px-2.5 py-1.5 sm:p-3 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
         <div class="flex items-center gap-2">
           <span id="ui-theme-badge" class="text-[11px] font-bold px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-800">
             草原
@@ -57,9 +57,7 @@
           <div class="text-sm sm:text-base font-bold">
             <span id="ui-floor" class="text-amber-300">1階層</span>
             <span class="text-zinc-500 mx-1">/</span>
-            <span id="ui-stage" class="text-zinc-200">ステージ 1/5</span>
-            <span id="ui-boss-badge" class="hidden ml-2 text-[11px] px-2 py-0.5 rounded-full bg-red-900/80 text-red-200 border border-red-600 animate-pulse">
-              BOSS
+            <span id="ui-stage" class="text-zinc-200 text-xs sm:text-sm tracking-tight inline-flex items-center"></span>
             </span>
           </div>
         </div>
@@ -83,31 +81,6 @@
       <!-- Canvas 戦闘画面 -->
       <div id="canvas-container" class="border border-zinc-800 shadow-2xl">
         <canvas id="gameCanvas"></canvas>
-        <!-- Canvas内オーバーレイ: 5大ステータス（縦並び） -->
-        <div class="pointer-events-none absolute top-2 left-2.5 flex flex-col gap-1 w-[100px] sm:w-[116px] bg-black/55 backdrop-blur-sm border border-zinc-700/80 rounded-lg px-2 py-1.5">
-          <div class="flex flex-col gap-1">
-            <div class="flex items-center justify-between bg-zinc-950/75 border border-zinc-800/80 rounded px-1.5 py-0.5">
-              <span class="text-[9px] sm:text-[10px] text-rose-400 font-bold leading-none">攻</span>
-              <span id="stat-atk" class="text-[10px] sm:text-[11px] font-bold text-zinc-100 tabular-nums leading-none">10</span>
-            </div>
-            <div class="flex items-center justify-between bg-zinc-950/75 border border-zinc-800/80 rounded px-1.5 py-0.5">
-              <span class="text-[9px] sm:text-[10px] text-sky-400 font-bold leading-none">速</span>
-              <span id="stat-aspd" class="text-[10px] sm:text-[11px] font-bold text-zinc-100 tabular-nums leading-none">1.00</span>
-            </div>
-            <div class="flex items-center justify-between bg-zinc-950/75 border border-zinc-800/80 rounded px-1.5 py-0.5">
-              <span class="text-[9px] sm:text-[10px] text-amber-400 font-bold leading-none">防</span>
-              <span id="stat-def" class="text-[10px] sm:text-[11px] font-bold text-zinc-100 tabular-nums leading-none">2</span>
-            </div>
-            <div class="flex items-center justify-between bg-zinc-950/75 border border-zinc-800/80 rounded px-1.5 py-0.5">
-              <span class="text-[9px] sm:text-[10px] text-emerald-400 font-bold leading-none">体</span>
-              <span id="stat-hp" class="text-[10px] sm:text-[11px] font-bold text-zinc-100 tabular-nums leading-none">100</span>
-            </div>
-            <div class="flex items-center justify-between bg-zinc-950/75 border border-zinc-800/80 rounded px-1.5 py-0.5">
-              <span class="text-[9px] sm:text-[10px] text-teal-300 font-bold leading-none">回/s</span>
-              <span id="stat-regen" class="text-[10px] sm:text-[11px] font-bold text-zinc-100 tabular-nums leading-none">1.0</span>
-            </div>
-          </div>
-        </div>
         <!-- Canvas内オーバーレイ: ヒント -->
         <div class="pointer-events-none absolute bottom-2 left-3 right-3 flex justify-between items-end text-[11px] text-zinc-300/80 drop-shadow">
           <span>画面クリック / タップで追加攻撃</span>
@@ -119,11 +92,11 @@
 
       <!-- 通知ログ -->
       <div class="bg-zinc-900/70 border border-zinc-800 rounded-xl overflow-hidden shrink-0">
-        <div class="flex items-center justify-between px-3 py-1 border-b border-zinc-800/80 text-[11px] text-zinc-400">
+        <div class="flex items-center justify-between px-2.5 py-0.5 sm:py-1 border-b border-zinc-800/80 text-[10px] sm:text-[11px] text-zinc-400">
           <span class="font-bold">ログ</span>
           <button id="btn-toggle-log" class="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 transition text-[10px]">非表示</button>
         </div>
-        <div id="ui-log" class="px-3 py-1.5 text-xs text-zinc-400 h-14 lg:h-28 overflow-y-auto flex flex-col gap-0.5">
+        <div id="ui-log" class="px-2.5 py-1 text-[11px] sm:text-xs text-zinc-400 h-10 sm:h-14 lg:h-90 overflow-y-auto flex flex-col gap-0.5">
         </div>
       </div>
     </section>
@@ -132,13 +105,13 @@
     <section class="lg:col-span-5 flex-1 flex flex-col bg-zinc-900 border border-zinc-800 rounded-xl overflow-hidden min-h-0 lg:h-full">
       <!-- タブヘッダー -->
       <div class="grid grid-cols-3 border-b border-zinc-800 bg-zinc-950/60 text-xs sm:text-sm font-bold">
-        <button data-tab="equip" class="tab-btn py-3 text-amber-300 border-b-2 border-amber-400 bg-zinc-900/80 transition">
+        <button data-tab="equip" class="tab-btn py-2 sm:py-3 text-amber-300 border-b-2 border-amber-400 bg-zinc-900/80 transition">
           装備・荷物
         </button>
-        <button data-tab="upgrade" class="tab-btn py-3 text-zinc-400 border-b-2 border-transparent hover:text-zinc-200 transition">
+        <button data-tab="upgrade" class="tab-btn py-2 sm:py-3 text-zinc-400 border-b-2 border-transparent hover:text-zinc-200 transition">
           ステータス強化
         </button>
-        <button data-tab="stats" class="tab-btn py-3 text-zinc-400 border-b-2 border-transparent hover:text-zinc-200 transition">
+        <button data-tab="stats" class="tab-btn py-2 sm:py-3 text-zinc-400 border-b-2 border-transparent hover:text-zinc-200 transition">
           記録・設定
         </button>
       </div>
@@ -159,8 +132,8 @@
         <!-- 右側: 所持品（インベントリ） -->
         <div class="flex-1 min-w-0 flex flex-col min-h-0 gap-1.5">
           <!-- インベントリ操作バー -->
-          <div class="flex flex-col gap-1 shrink-0">
-            <div class="flex flex-wrap items-center justify-between gap-1 text-[11px]">
+          <div class="flex flex-col gap-1.5 shrink-0">
+            <div class="flex flex-wrap items-center justify-between gap-1.5 pb-1.5 border-b border-zinc-800/80 text-[11px]">
               <span class="font-bold text-zinc-300">所持品 <span id="ui-inv-count" class="text-zinc-400">(0/40)</span></span>
               <div class="flex flex-wrap gap-1">
                 <button id="btn-sell-common" class="text-[9px] px-1.5 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-200 transition">
@@ -212,6 +185,28 @@
 
       <!-- タブ2: ステータス強化 -->
       <div id="tab-upgrade" class="tab-panel hidden flex-1 overflow-y-auto p-3 flex flex-col gap-2.5">
+        <div class="grid grid-cols-5 gap-1.5 text-center bg-zinc-950/70 border border-zinc-800 rounded-lg p-2">
+          <div class="bg-zinc-900/90 border border-zinc-800 rounded px-1 py-1">
+            <div class="text-[10px] text-rose-400 font-bold leading-none">攻</div>
+            <div id="stat-atk" class="text-xs font-bold text-zinc-100 tabular-nums mt-1 leading-none">10</div>
+          </div>
+          <div class="bg-zinc-900/90 border border-zinc-800 rounded px-1 py-1">
+            <div class="text-[10px] text-sky-400 font-bold leading-none">速</div>
+            <div id="stat-aspd" class="text-xs font-bold text-zinc-100 tabular-nums mt-1 leading-none">1.00</div>
+          </div>
+          <div class="bg-zinc-900/90 border border-zinc-800 rounded px-1 py-1">
+            <div class="text-[10px] text-amber-400 font-bold leading-none">防</div>
+            <div id="stat-def" class="text-xs font-bold text-zinc-100 tabular-nums mt-1 leading-none">2</div>
+          </div>
+          <div class="bg-zinc-900/90 border border-zinc-800 rounded px-1 py-1">
+            <div class="text-[10px] text-emerald-400 font-bold leading-none">体</div>
+            <div id="stat-hp" class="text-xs font-bold text-zinc-100 tabular-nums mt-1 leading-none">100</div>
+          </div>
+          <div class="bg-zinc-900/90 border border-zinc-800 rounded px-1 py-1">
+            <div class="text-[10px] text-teal-300 font-bold leading-none">回/s</div>
+            <div id="stat-regen" class="text-xs font-bold text-zinc-100 tabular-nums mt-1 leading-none">1.0</div>
+          </div>
+        </div>
         <p class="text-xs text-zinc-400">ゴールドを消費して基本ステータスを恒久的に強化できます。</p>
         <div id="upgrade-list" class="flex flex-col gap-2">
           <!-- JSで描画 -->
@@ -295,10 +290,15 @@
       <button id="btn-start-game" class="px-8 py-3.5 rounded-xl bg-gradient-to-r from-amber-600 to-orange-700 hover:from-amber-500 hover:to-orange-600 text-white font-bold text-sm sm:text-base shadow-xl border border-amber-400/40 transition active:scale-95">
         冒険を始める
       </button>
-      <button id="btn-start-settings" class="px-8 py-3.5 rounded-lg bg-zinc-800/90 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 text-xs sm:text-sm font-bold transition flex items-center gap-1.5">
-        <span id="start-settings-icon" class="flex items-center"></span>
-        <span>設定</span>
-      </button>
+      <div class="flex items-center gap-2">
+        <button id="btn-start-help" class="px-5 py-2.5 rounded-lg bg-zinc-800/90 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 text-xs sm:text-sm font-bold transition">
+          あそびかた
+        </button>
+        <button id="btn-start-settings" class="px-5 py-2.5 rounded-lg bg-zinc-800/90 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 text-xs sm:text-sm font-bold transition flex items-center gap-1.5">
+          <span id="start-settings-icon" class="flex items-center"></span>
+          <span>設定</span>
+        </button>
+      </div>
     </div>
   </div>
 

@@ -77,13 +77,21 @@ body {
 #canvas-container {
     position: relative;
     width: 100%;
-    height: 30vh;
-    min-height: 190px;
-    max-height: 260px;
+    height: 24vh;
+    min-height: 150px;
+    max-height: 210px;
     background: #000;
     border-radius: 0.75rem;
     overflow: hidden;
     cursor: pointer;
+}
+
+@media (max-height: 700px) and (max-width: 1023px) {
+    #canvas-container {
+        height: 22vh;
+        min-height: 135px;
+        max-height: 175px;
+    }
 }
 
 @media (min-width: 1024px) {
@@ -104,4 +112,20 @@ canvas {
 button,
 select {
     cursor: pointer;
+}
+
+/* ログ追加時のスライドインアニメーション */
+@keyframes logSlideIn {
+    0% {
+        opacity: 0;
+        transform: translateX(-14px);
+    }
+    100% {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+.log-entry {
+    animation: logSlideIn 0.25s ease-out both;
 }
