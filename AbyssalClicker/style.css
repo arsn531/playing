@@ -1,4 +1,5 @@
 @import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=Noto+Sans+JP:wght@400;500;700&display=swap');
+@import "tailwind.css";
 
 body {
     font-family: 'Noto Sans JP', sans-serif;
@@ -128,4 +129,79 @@ select {
 
 .log-entry {
     animation: logSlideIn 0.25s ease-out both;
+}
+
+#ui-gold-icon {
+    animation: spin 3s linear infinite;
+}
+
+@keyframes spin {
+    50% {
+        transform: rotateY(90deg);
+    }
+    45%, 55% {
+        transform: rotateY(0);
+    }
+}
+
+/* タブパネル折りたたみ時のレイアウト */
+@media (max-width: 1023px) {
+    /* タブを開いているとき：スマホ画面ではタブ高さを全体の70%にする */
+    #main-layout:not(.panel-collapsed) #left-section {
+        flex: 1 1 auto;
+        min-height: 0;
+    }
+    #main-layout:not(.panel-collapsed) #canvas-container {
+        height: auto;
+        max-height: none;
+        flex: 1 1 auto;
+        min-height: 90px;
+    }
+    #main-layout:not(.panel-collapsed) #side-panel {
+        flex: 0 0 70%;
+        height: 70%;
+        min-height: 0;
+    }
+
+    #main-layout.panel-collapsed #left-section {
+        flex: 1 1 auto;
+        min-height: 0;
+    }
+    #main-layout.panel-collapsed #canvas-container {
+        height: auto;
+        max-height: none;
+        flex: 1 1 auto;
+        min-height: 180px;
+    }
+    #main-layout.panel-collapsed #ui-log {
+        height: 22vh;
+        min-height: 96px;
+    }
+}
+
+@media (min-width: 1024px) {
+    :root {
+        --ui-side-panel-w: calc((100vw - (1.5rem + var(--spacing) * 3)) / 12 * 5);
+    }
+    #main-layout.panel-collapsed #left-section {
+        grid-column: span 12 / span 12;
+    }
+    #main-layout.panel-collapsed #side-panel {
+        position: absolute;
+        top: 4.75rem;
+        right: 0.75rem;
+        width: var(--ui-side-panel-w);
+        max-width: 514px;
+        height: auto;
+        background-color: rgba(24, 24, 27, 0.92);
+        backdrop-filter: blur(8px);
+        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
+        opacity: 0.5;
+    }
+    #main-layout.panel-collapsed #side-panel:hover {
+        opacity: 1;
+    }
+    #main-layout.panel-collapsed #ui-log {
+        height: 11rem;
+    }
 }

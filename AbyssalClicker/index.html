@@ -4,7 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>深淵の剣と魔導書</title>
-  <link rel="stylesheet" href="tailwind.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body class="h-[100dvh] overflow-hidden flex flex-col bg-zinc-950 text-zinc-100">
@@ -21,7 +20,7 @@
       </div>
     </div>
 
-    <div class="flex items-center gap-1.5 sm:gap-3 text-xs sm:text-sm">
+    <div class="flex items-center gap-1.5 sm:gap-3 text-xs sm:text-sm ml-auto">
       <div class="bg-zinc-950 border border-zinc-800 px-3 py-1 rounded-full flex items-center gap-1.5">
         <span id="ui-gold-icon" class="flex items-center"></span>
         <span id="ui-gold" class="font-bold text-amber-200 tabular-nums">0</span>
@@ -43,10 +42,10 @@
   </header>
 
   <!-- メインレイアウト -->
-  <main class="flex-1 min-h-0 max-w-7xl w-full mx-auto p-1.5 sm:p-3 flex flex-col lg:grid lg:grid-cols-12 gap-1.5 sm:gap-3 overflow-hidden">
+  <main id="main-layout" class="relative flex-1 min-h-0 max-w-7xl w-full mx-auto p-1.5 sm:p-3 flex flex-col lg:grid lg:grid-cols-12 gap-1.5 sm:gap-3 overflow-hidden">
 
     <!-- 左側: 戦闘Canvas & ステージ制御 & ステータス概要 -->
-    <section class="lg:col-span-7 flex flex-col gap-1.5 sm:gap-2 shrink-0 lg:shrink lg:min-h-0">
+    <section id="left-section" class="lg:col-span-7 flex flex-col gap-1.5 sm:gap-2 shrink-0 lg:shrink lg:min-h-0">
 
       <!-- 階層・ステージバー -->
       <div class="bg-zinc-900 border border-zinc-800 rounded-xl px-2.5 py-1.5 sm:p-3 flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
@@ -62,7 +61,7 @@
           </div>
         </div>
 
-        <div class="flex items-center gap-2 flex-wrap">
+        <div class="flex items-center gap-2 flex-wrap ml-auto">
           <button id="btn-lock-stage" class="text-xs px-2.5 py-1.5 rounded-lg border transition flex items-center gap-1 bg-zinc-800 border-zinc-700 text-zinc-200 hover:bg-zinc-700">
             <span id="ui-lock-icon"></span>
             <!-- <span id="ui-lock-text">進行モード</span> -->
@@ -84,7 +83,7 @@
         <!-- Canvas内オーバーレイ: ヒント -->
         <div class="pointer-events-none absolute bottom-2 left-3 right-3 flex justify-between items-end text-[11px] text-zinc-300/80 drop-shadow">
           <span>画面クリック / タップで追加攻撃</span>
-          <span id="ui-endless-badge" class="hidden px-2 py-0.5 rounded bg-purple-900/80 border border-purple-400 text-purple-100 font-bold">
+          <span id="ui-endless-badge" class="hidden px-2 py-0.5 rounded bg-purple-900/80 border border-purple-400 text-purple-100 font-bold animate-pulse">
             ∞ エンドレスモード
           </span>
         </div>
@@ -102,118 +101,135 @@
     </section>
 
     <!-- 右側: タブUI（装備・インベントリ / 強化 / 図鑑・記録） -->
-    <section class="lg:col-span-5 flex-1 flex flex-col bg-zinc-900 border border-zinc-800 rounded-xl overflow-hidden min-h-0 lg:h-full">
+    <section id="side-panel" class="lg:col-span-5 flex-1 flex flex-col bg-zinc-900 border border-zinc-800 rounded-xl overflow-hidden min-h-0 lg:h-full z-10">
       <!-- タブヘッダー -->
-      <div class="grid grid-cols-3 border-b border-zinc-800 bg-zinc-950/60 text-xs sm:text-sm font-bold">
+      <div class="flex border-b border-zinc-800 bg-zinc-950/60 text-xs sm:text-sm font-bold shrink-0">
+        <div class="flex-1 grid grid-cols-4">
         <button data-tab="equip" class="tab-btn py-2 sm:py-3 text-amber-300 border-b-2 border-amber-400 bg-zinc-900/80 transition">
-          装備・荷物
+          装備
+        </button>
+        <button data-tab="inventory" class="tab-btn py-2 sm:py-3 text-zinc-400 border-b-2 border-transparent hover:text-zinc-200 transition">
+          荷物
         </button>
         <button data-tab="upgrade" class="tab-btn py-2 sm:py-3 text-zinc-400 border-b-2 border-transparent hover:text-zinc-200 transition">
-          ステータス強化
+          強化
         </button>
         <button data-tab="stats" class="tab-btn py-2 sm:py-3 text-zinc-400 border-b-2 border-transparent hover:text-zinc-200 transition">
           記録・設定
         </button>
+        </div>
+        <button id="btn-toggle-panel" title="タブパネルを開閉" class="px-2.5 sm:px-3 text-zinc-400 hover:text-amber-300 border-l border-zinc-800 transition shrink-0">
+          ▼
+        </button>
       </div>
 
-      <!-- タブ1: 装備・インベントリ -->
-      <div id="tab-equip" class="tab-panel flex-1 min-h-0 flex flex-row lg:flex-col overflow-hidden p-2 gap-2">
+      <!-- タブ中身ラッパー -->
+      <div id="tab-panels-wrapper" class="flex-1 min-h-0 flex flex-col overflow-hidden">
+      <!-- タブ1: 装備 -->
+      <div id="tab-equip" class="tab-panel flex-1 min-h-0 flex flex-col overflow-y-auto p-3 gap-2">
         <!-- 装備中スロット (8枠) -->
-        <div class="w-[46%] lg:w-full min-w-0 flex flex-col overflow-y-auto lg:overflow-visible pr-1 lg:pr-0 lg:pb-2 border-r lg:border-r-0 lg:border-b border-zinc-800 lg:shrink-0">
-          <div class="text-[11px] font-bold text-zinc-400 mb-1.5 flex justify-between items-center shrink-0">
+        <div class="w-full min-w-0 flex flex-col">
+          <div class="text-xs font-bold text-zinc-400 mb-2 flex justify-between items-center shrink-0">
             <span>装備中 (8枠)</span>
-            <span class="text-[9px] text-zinc-500 hidden sm:inline">タップで外す</span>
+            <span class="text-[10px] text-zinc-500">タップで外す</span>
           </div>
-          <div id="equipped-grid" class="grid grid-cols-6 gap-1">
+          <div id="equipped-grid" class="grid grid-cols-6 gap-1.5">
             <!-- JSで描画 -->
           </div>
         </div>
+      </div>
 
-        <!-- 右側: 所持品（インベントリ） -->
+      <!-- タブ2: 荷物（インベントリ） -->
+      <div id="tab-inventory" class="tab-panel hidden flex-1 min-h-0 flex flex-col overflow-hidden p-3 gap-2">
         <div class="flex-1 min-w-0 flex flex-col min-h-0 gap-1.5">
           <!-- インベントリ操作バー -->
           <div class="flex flex-col gap-1.5 shrink-0">
             <div class="flex flex-wrap items-center justify-between gap-1.5 pb-1.5 border-b border-zinc-800/80 text-[11px]">
               <span class="font-bold text-zinc-300">所持品 <span id="ui-inv-count" class="text-zinc-400">(0/40)</span></span>
-              <div class="flex flex-wrap gap-1">
-                <button id="btn-sell-common" class="text-[9px] px-1.5 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-200 transition">
-                  白売却
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-[9px] text-zinc-300">一括売却</span>
+                <button id="btn-sell-common" class="text-[9px] px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-200 transition">
+                  白
                 </button>
-                <button id="btn-sell-uncommon" class="text-[9px] px-1.5 py-0.5 rounded bg-emerald-950 hover:bg-emerald-900 border border-emerald-800 text-emerald-200 transition">
+                <button id="btn-sell-uncommon" class="text-[9px] px-2 py-1 rounded bg-emerald-950 hover:bg-emerald-900 border border-emerald-800 text-emerald-200 transition">
                   緑以下
                 </button>
-                <button id="btn-sell-rare" class="text-[9px] px-1.5 py-0.5 rounded bg-sky-950 hover:bg-sky-900 border border-sky-800 text-sky-200 transition">
+                <button id="btn-sell-rare" class="text-[9px] px-2 py-1 rounded bg-sky-950 hover:bg-sky-900 border border-sky-800 text-sky-200 transition">
                   青以下
                 </button>
               </div>
              </div>
             <!-- カテゴリタブ & ソート -->
             <div class="flex flex-wrap items-center justify-between gap-1">
-              <div id="inv-filter-tabs" class="flex flex-wrap gap-1">
-                <button data-filter="all" class="inv-filter-btn text-[9px] px-1.5 py-0.5 rounded bg-amber-700 text-white font-bold transition">全</button>
-                <button data-filter="weapon" class="inv-filter-btn text-[9px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300 hover:bg-zinc-700 transition">武器</button>
-                <button data-filter="head" class="inv-filter-btn text-[9px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300 hover:bg-zinc-700 transition">頭</button>
-                <button data-filter="body" class="inv-filter-btn text-[9px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300 hover:bg-zinc-700 transition">胴</button>
-                <button data-filter="legs" class="inv-filter-btn text-[9px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300 hover:bg-zinc-700 transition">脚</button>
-                <button data-filter="acc" class="inv-filter-btn text-[9px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300 hover:bg-zinc-700 transition">装飾</button>
+              <div id="inv-filter-tabs" class="flex flex-wrap gap-1.5">
+                <button data-filter="all" class="inv-filter-btn text-[10px] px-2 py-1 rounded bg-amber-700 text-white font-bold transition">全</button>
+                <button data-filter="weapon" class="inv-filter-btn text-[10px] px-2 py-1 rounded bg-zinc-800 text-zinc-300 hover:bg-zinc-700 transition">武器</button>
+                <button data-filter="head" class="inv-filter-btn text-[10px] px-2 py-1 rounded bg-zinc-800 text-zinc-300 hover:bg-zinc-700 transition">頭</button>
+                <button data-filter="body" class="inv-filter-btn text-[10px] px-2 py-1 rounded bg-zinc-800 text-zinc-300 hover:bg-zinc-700 transition">胴</button>
+                <button data-filter="legs" class="inv-filter-btn text-[10px] px-2 py-1 rounded bg-zinc-800 text-zinc-300 hover:bg-zinc-700 transition">脚</button>
+                <button data-filter="acc" class="inv-filter-btn text-[10px] px-2 py-1 rounded bg-zinc-800 text-zinc-300 hover:bg-zinc-700 transition">装飾</button>
               </div>
-              <div class="flex items-center gap-1 text-[9px]">
-                <select id="inv-sort-select" class="bg-zinc-950 border border-zinc-700 rounded px-1 py-0.5 text-zinc-200 focus:outline-none">
+              <div class="flex items-center gap-1 text-[10px]">
+                <select id="inv-sort-select" class="bg-zinc-950 border border-zinc-700 rounded px-2 py-1 text-zinc-200 focus:outline-none">
                   <option value="obtained">入手順</option>
                   <option value="rarity">レア度</option>
                 </select>
-                <button id="inv-sort-order" title="昇順/降順" class="bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 rounded px-1.5 py-0.5 text-zinc-200 font-bold transition">
-                  ↓
+                <button id="inv-sort-order" title="昇順/降順" class="bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 rounded px-2 py-1 text-zinc-200 font-bold transition">
+                  ▼
                 </button>
               </div>
             </div>
             <!-- 自動売却設定（常に売却する項目） -->
             <details class="bg-zinc-950/70 border border-zinc-800 rounded-lg px-1.5 py-1 text-[9px]">
-              <summary class="cursor-pointer text-zinc-400 hover:text-zinc-200 font-bold select-none">売却設定（常に売却するレア度）</summary>
-              <div id="auto-sell-settings" class="flex flex-wrap gap-x-2 gap-y-1 pt-1 pb-0.5">
+              <summary class="cursor-pointer text-zinc-400 hover:text-zinc-200 font-bold select-none py-1">売却設定（常に売却するレア度）</summary>
+              <div id="auto-sell-settings" class="flex flex-wrap gap-x-2 gap-y-1 py-1">
                 <!-- JSでチェックボックス描画 -->
               </div>
             </details>
           </div>
           
           <!-- インベントリリスト (グリッド) -->
-          <div id="inventory-list" class="flex-1 min-h-0 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-1.5 content-start pr-1">
+          <div id="inventory-list" class="flex-1 min-h-0 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-1.5 content-start pr-1">
             <!-- JSで描画 -->
           </div>
         </div>
       </div>
 
-      <!-- タブ2: ステータス強化 -->
+      <!-- タブ3: ステータス強化 -->
       <div id="tab-upgrade" class="tab-panel hidden flex-1 overflow-y-auto p-3 flex flex-col gap-2.5">
         <div class="grid grid-cols-5 gap-1.5 text-center bg-zinc-950/70 border border-zinc-800 rounded-lg p-2">
-          <div class="bg-zinc-900/90 border border-zinc-800 rounded px-1 py-1">
+          <button type="button" data-stat="atk" title="内訳を表示" class="stat-detail-btn bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-800 hover:border-rose-500/60 rounded px-1 py-1 transition">
             <div class="text-[10px] text-rose-400 font-bold leading-none">攻</div>
             <div id="stat-atk" class="text-xs font-bold text-zinc-100 tabular-nums mt-1 leading-none">10</div>
-          </div>
-          <div class="bg-zinc-900/90 border border-zinc-800 rounded px-1 py-1">
+          </button>
+          <button type="button" data-stat="aspd" title="内訳を表示" class="stat-detail-btn bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-800 hover:border-sky-500/60 rounded px-1 py-1 transition">
             <div class="text-[10px] text-sky-400 font-bold leading-none">速</div>
             <div id="stat-aspd" class="text-xs font-bold text-zinc-100 tabular-nums mt-1 leading-none">1.00</div>
-          </div>
-          <div class="bg-zinc-900/90 border border-zinc-800 rounded px-1 py-1">
+          </button>
+          <button type="button" data-stat="def" title="内訳を表示" class="stat-detail-btn bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-800 hover:border-amber-500/60 rounded px-1 py-1 transition">
             <div class="text-[10px] text-amber-400 font-bold leading-none">防</div>
             <div id="stat-def" class="text-xs font-bold text-zinc-100 tabular-nums mt-1 leading-none">2</div>
-          </div>
-          <div class="bg-zinc-900/90 border border-zinc-800 rounded px-1 py-1">
+          </button>
+          <button type="button" data-stat="hp" title="内訳を表示" class="stat-detail-btn bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-800 hover:border-emerald-500/60 rounded px-1 py-1 transition">
             <div class="text-[10px] text-emerald-400 font-bold leading-none">体</div>
             <div id="stat-hp" class="text-xs font-bold text-zinc-100 tabular-nums mt-1 leading-none">100</div>
-          </div>
-          <div class="bg-zinc-900/90 border border-zinc-800 rounded px-1 py-1">
+          </button>
+          <button type="button" data-stat="regen" title="内訳を表示" class="stat-detail-btn bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-800 hover:border-teal-400/60 rounded px-1 py-1 transition">
             <div class="text-[10px] text-teal-300 font-bold leading-none">回/s</div>
             <div id="stat-regen" class="text-xs font-bold text-zinc-100 tabular-nums mt-1 leading-none">1.0</div>
-          </div>
+          </button>
         </div>
+        <div id="stat-detail-panel" class="hidden bg-zinc-950/90 border border-zinc-800 rounded-lg p-2.5 text-[11px] flex flex-col gap-1">
+          <!-- JSで描画 -->
+        </div>
+        <p class="text-[10px] text-zinc-500 text-right -mt-1.5">※各ステータスをタップで詳細内訳を表示</p>
         <p class="text-xs text-zinc-400">ゴールドを消費して基本ステータスを恒久的に強化できます。</p>
         <div id="upgrade-list" class="flex flex-col gap-2">
           <!-- JSで描画 -->
         </div>
       </div>
 
-      <!-- タブ3: 記録・設定 -->
+      <!-- タブ4: 記録・設定 -->
       <div id="tab-stats" class="tab-panel hidden flex-1 overflow-y-auto p-3 flex flex-col gap-3">
         <div class="bg-zinc-950 border border-zinc-800 rounded-lg p-3 flex flex-col gap-2 text-xs">
           <div class="font-bold text-amber-300 text-sm mb-1">冒険の記録</div>
@@ -261,14 +277,15 @@
           </button>
         </div>
       </div>
+      </div>
     </section>
   </main>
 
   <!-- カスタムモーダル（alert/confirm代替） -->
   <div id="modal-overlay" class="hidden fixed inset-0 bg-black/75 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
-    <div class="bg-zinc-900 border border-zinc-700 rounded-xl max-w-sm w-full p-5 shadow-2xl flex flex-col gap-4">
+    <div class="bg-zinc-900 border border-zinc-700 rounded-xl max-w-md w-full max-h-[90vh] p-5 shadow-2xl flex flex-col gap-4">
       <h3 id="modal-title" class="text-base font-bold text-amber-300">お知らせ</h3>
-      <p id="modal-message" class="text-xs sm:text-sm text-zinc-200 whitespace-pre-line leading-relaxed"></p>
+      <p id="modal-message" class="text-xs sm:text-sm text-zinc-200 leading-relaxed overflow-y-scroll"></p>
       <div id="modal-buttons" class="flex justify-end gap-2">
         <!-- JSでボタン生成 -->
       </div>

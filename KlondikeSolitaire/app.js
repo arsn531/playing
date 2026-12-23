@@ -46,8 +46,6 @@
     const toastEl = document.getElementById('toastMessage');
 
     const drawModeBadge = document.getElementById('drawModeBadge');
-    const soundToggleBtn = document.getElementById('soundToggleBtn');
-    const soundToggleIcon = document.getElementById('soundToggleIcon');
     const helpBtn = document.getElementById('helpBtn');
     const undoBtn = document.getElementById('undoBtn');
     const restartBtn = document.getElementById('restartBtn');
@@ -187,135 +185,7 @@
     // svg
     const drawSvg = '<svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><path d="M15.2,14.8l1.15-4.15L12.8,8.2l-1.15,4.15L15.2,14.8ZM4,18.83l-0.82-0.4Q2.4,18.1 2.13,17.31T2.2,15.75L4,11.85v6.98ZM8,21q-0.82,0-1.41-0.6T6,18.98V13l2.68,7.35q0.07,0.17 0.13,0.34T8.98,21H8Zm5.15-0.13q-0.78,0.27-1.55-0.07t-1.05-1.13L6.13,7.45Q5.85,6.68 6.2,5.91T7.33,4.88l7.53-2.75q0.77-0.28 1.54,0.07t1.04,1.13l4.45,12.23q0.28,0.78-0.07,1.54t-1.13,1.04l-7.53,2.75ZM12.45,19L20,16.25L15.53,4L8,6.75L12.45,19ZM14,11.5Z"/></svg>';
     const restartIconPath = new Path2D('M11,20.95q-3.02-0.38-5.01-2.64T4,13q0-1.65 0.65-3.16T6.5,7.2L7.93,8.63Q6.98,9.48 6.49,10.6T6,13q0,2.2 1.4,3.89T11,18.95v2Zm2,0v-2q2.18-0.4 3.59-2.07T18,13q0-2.5-1.75-4.25T12,7H11.93l1.1,1.1l-1.4,1.4L8.13,6l3.5-3.5l1.4,1.4L11.93,5H12q3.35,0 5.68,2.32T20,13q0,3.02-1.99,5.29Q16.03,20.55 13,20.95Z');
-    const soundtype = {
-        mute: '<svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><path d="M15.4,16L14,14.6L16.6,12L14,9.4L15.4,8L18,10.6L20.6,8L22,9.4L19.4,12L22,14.6L20.6,16L18,13.4L15.4,16ZM3,15V9H7l5-5V20L7,15H3Zm7-6.15L7.85,11H5v2H7.85L10,15.15V8.85ZM7.5,12Z"/></svg>',
-        unmute: '<svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><path d="M14,20.73V18.68q2.25-0.65 3.63-2.5T19,11.98t-1.38-4.2Q16.25,5.93 14,5.27V3.22q3.1,0.7 5.05,3.14T21,11.98t-1.95,5.61T14,20.73ZM3,15V9H7l5-5V20L7,15H3Zm11,1V7.95Q15.18,8.5 15.84,9.6T16.5,12q0,1.27-0.66,2.36T14,16ZM10,8.85L7.85,11H5v2H7.85L10,15.15V8.85ZM7.5,12Z"/></svg>'
-    }
-
-    // --- 効果音エンジン (Web Audio API) ---
-    let audioCtx = null;
-    let isMuted = false;
-    let noiseBuffer = null;
-
-    function getAudioCtx() {
-        if (isMuted) return null;
-        if (!audioCtx) {
-            const AudioContext = window.AudioContext || window.webkitAudioContext;
-            if (!AudioContext) return null;
-            audioCtx = new AudioContext();
-        }
-        if (audioCtx.state === 'suspended') {
-            audioCtx.resume().catch(() => {});
-        }
-        return audioCtx;
-    }
-
-    function getNoiseBuffer(ac) {
-        if (noiseBuffer) return noiseBuffer;
-        const sampleRate = ac.sampleRate;
-        const length = Math.floor(sampleRate * 0.25);
-        noiseBuffer = ac.createBuffer(1, length, sampleRate);
-        const data = noiseBuffer.getChannelData(0);
-        for (let i = 0; i < length; i++) {
-            data[i] = Math.random() * 2 - 1;
-        }
-        return noiseBuffer;
-    }
-
-    function playNoiseBurst(ac, startTime, duration, filterFreq, gainPeak, q = 1.2) {
-        const src = ac.createBufferSource();
-        src.buffer = getNoiseBuffer(ac);
-
-        const filter = ac.createBiquadFilter();
-        filter.type = 'bandpass';
-        filter.frequency.setValueAtTime(filterFreq, startTime);
-        filter.Q.setValueAtTime(q, startTime);
-
-        const gain = ac.createGain();
-        gain.gain.setValueAtTime(0.0001, startTime);
-        gain.gain.linearRampToValueAtTime(gainPeak, startTime + 0.008);
-        gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
-
-        src.connect(filter);
-        filter.connect(gain);
-        gain.connect(ac.destination);
-        src.start(startTime);
-        src.stop(startTime + duration + 0.01);
-    }
-
-    function playTone(ac, startTime, freq, duration, type = 'sine', gainPeak = 0.08, endFreq = null) {
-        const osc = ac.createOscillator();
-        const gain = ac.createGain();
-        osc.type = type;
-        osc.frequency.setValueAtTime(freq, startTime);
-        if (endFreq !== null) {
-            osc.frequency.exponentialRampToValueAtTime(endFreq, startTime + duration);
-        }
-        gain.gain.setValueAtTime(0.0001, startTime);
-        gain.gain.linearRampToValueAtTime(gainPeak, startTime + 0.01);
-        gain.gain.exponentialRampToValueAtTime(0.0001, startTime + duration);
-
-        osc.connect(gain);
-        gain.connect(ac.destination);
-        osc.start(startTime);
-        osc.stop(startTime + duration + 0.01);
-    }
-
-    function playSound(type, rankValue = 1) {
-        const ac = getAudioCtx();
-        if (!ac) return;
-        const now = ac.currentTime;
-
-        switch (type) {
-            case 'draw':
-                playNoiseBurst(ac, now, 0.07, 2200, 0.14, 1.0);
-                break;
-            case 'place':
-                playNoiseBurst(ac, now, 0.055, 1100, 0.16, 1.4);
-                playTone(ac, now, 180, 0.05, 'triangle', 0.05, 95);
-                break;
-            case 'flip':
-                playNoiseBurst(ac, now, 0.06, 2600, 0.12, 1.8);
-                playTone(ac, now, 520, 0.06, 'sine', 0.035, 740);
-                break;
-            case 'recycle':
-                for (let i = 0; i < 4; i++) {
-                    playNoiseBurst(ac, now + i * 0.045, 0.06, 1600 + i * 250, 0.09, 1.2);
-                }
-                break;
-            case 'foundation': {
-                const baseFreq = 523.25 * Math.pow(2, (Math.min(13, rankValue) - 1) / 18);
-                playTone(ac, now, baseFreq, 0.18, 'triangle', 0.075);
-                playTone(ac, now + 0.035, baseFreq * 1.25, 0.22, 'sine', 0.05);
-                break;
-            }
-            case 'undo':
-                playNoiseBurst(ac, now, 0.05, 900, 0.1, 1.2);
-                playTone(ac, now, 320, 0.07, 'sine', 0.04, 210);
-                break;
-            case 'victory': {
-                const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
-                notes.forEach((n, idx) => {
-                    playTone(ac, now + idx * 0.09, n, 0.35, 'triangle', 0.09);
-                });
-                break;
-            }
-        }
-    }
-
-    function toggleMute() {
-        isMuted = !isMuted;
-        if (soundToggleIcon) {
-            soundToggleIcon.innerHTML = isMuted ? soundtype.mute : soundtype.unmute;
-        }
-        /* if (soundToggleBtn) {
-            soundToggleBtn.classList.toggle('opacity-60', isMuted);
-        } */
-        if (!isMuted) {
-            playSound('flip');
-        }
-    }
-
+    
     // カードクラス
     class Card {
         constructor(suitKey, rankValue, faceUp = false) {
@@ -734,7 +604,6 @@
         scoreEl.textContent = score;
         movesEl.textContent = moves;
         //showToast('1手戻しました');
-        playSound('undo');
         kbSelected = null;
         if (kbCursor.row === 1) {
             normalizeKbTableauIndex();
@@ -1009,7 +878,6 @@
             const returningCards = [...waste].reverse();
             const fromPos = getWastePos();
             waste = [];
-            playSound('recycle');
 
             // 全枚数を個別にアニメーションさせると重くなるため、見た目用の飛行カードは最大6枚に間引く
             const maxAnimatedCards = 6;
@@ -1077,7 +945,6 @@
                     faceUp: true,
                     holdAtEnd: drawCount === 3,
                     onComplete: () => {
-                        playSound('draw');
                         finishedCount++;
                         if (finishedCount === drawnCards.length) {
                             // 保持していた全アニメーションをまとめて解放し、同一フレーム内でwasteへ確定描画する
@@ -1198,7 +1065,6 @@
                     if (col.length > 0 && !col[col.length - 1].faceUp) {
                         col[col.length - 1].faceUp = true;
                         updateScore(SCORE_FLIP_CARD);
-                        playSound('flip');
                     }
                 }
 
@@ -1207,12 +1073,10 @@
                     foundations[target.colIndex].push(...cards);
                     if (source.zone === 'waste') updateScore(SCORE_WASTE_TO_FOUNDATION);
                     else if (source.zone === 'tableau') updateScore(SCORE_TABLEAU_TO_FOUNDATION);
-                    playSound('foundation', cards[0] ? cards[0].rank.value : 1);
                 } else if (target.zone === 'tableau') {
                     tableau[target.colIndex].push(...cards);
                     if (source.zone === 'waste') updateScore(SCORE_WASTE_TO_TABLEAU);
                     else if (source.zone === 'foundation') updateScore(SCORE_FOUNDATION_TO_TABLEAU);
-                    playSound('place');
                 }
                 if (target.zone === 'tableau') pendingTableauCountDelta[target.colIndex] = 0;
 
@@ -1349,7 +1213,6 @@
         if (total === 52 && !isGameWon) {
             isGameWon = true;
             stopTimer();
-            playSound('victory');
             createCelebration();
             showVictoryModal();
         }
@@ -1928,9 +1791,6 @@
         // 操作説明モーダルを開く
         if (key === 'h' || key === '?') { e.preventDefault(); openHelpModal(); return; }
 
-        // 効果音 ON/OFF
-        if (key === 'm') { e.preventDefault(); toggleMute(); return; }
-
         // 1/2/3/4 ショートカット（Undo / Restart / Auto / New）
         if (key === '1') { e.preventDefault(); undo(); return; }
         if (key === '2') { e.preventDefault(); startNewGame(initialDeckSeed); return; }
@@ -2273,18 +2133,21 @@
         }
 
         // 4.5. 選択中・カーソル中のカードアウトライン描画
-        const outlineGap = Math.max(2, Math.min(4, Math.round(cw * 0.045)));
-        if (kbSelected) {
-            const selRect = getSelectionRect(kbSelected);
-            if (selRect) {
-                drawOutline(selRect.x, selRect.y, selRect.w, selRect.h, cr, '#22d3ee', Math.max(2.5, Math.min(3.5, outlineGap * 0.9)), outlineGap);
+        const isMovingCard = drag.active || returningState.active || activeAnimations.length > 0 || isDrawingToWaste || undoWasteSlides.size > 0;
+        if (!isMovingCard) {
+            const outlineGap = Math.max(2, Math.min(4, Math.round(cw * 0.045)));
+            if (kbSelected) {
+                const selRect = getSelectionRect(kbSelected);
+                if (selRect) {
+                    drawOutline(selRect.x, selRect.y, selRect.w, selRect.h, cr, '#22d3ee', Math.max(2.5, Math.min(3.5, outlineGap * 0.9)), outlineGap);
+                }
             }
-        }
-        if (kbCursor.active) {
-            const curTarget = getKbCursorTarget();
-            const curRect = getSelectionRect(curTarget);
-            if (curRect) {
-                drawOutline(curRect.x, curRect.y, curRect.w, curRect.h, cr, '#facc15', Math.max(2, Math.min(2.5, outlineGap * 0.7)), outlineGap);
+            if (kbCursor.active) {
+                const curTarget = getKbCursorTarget();
+                const curRect = getSelectionRect(curTarget);
+                if (curRect) {
+                    drawOutline(curRect.x, curRect.y, curRect.w, curRect.h, cr, '#facc15', Math.max(2, Math.min(2.5, outlineGap * 0.7)), outlineGap);
+                }
             }
         }
 
@@ -2752,7 +2615,6 @@
         });
     }
 
-    if (soundToggleBtn) soundToggleBtn.addEventListener('click', toggleMute);
     undoBtn.addEventListener('click', undo);
 
     restartBtn.addEventListener('click', () => {

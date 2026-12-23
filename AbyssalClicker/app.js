@@ -135,7 +135,8 @@ function createInitialState() {
             playerName: 'プレイヤー',
             screenShake: true,
             fps: 60,
-            liteMode: false
+            liteMode: false,
+            panelOpen: true
         },
 
         // 統計
@@ -185,6 +186,16 @@ let computed = {
     hp: 100,
     regen: 1.0
 };
+let selectedStatKey = null;
+
+// ステータス詳細内訳キャッシュ
+let statBreakdown = {
+    atk: { base: 10, level: 0, upgrade: 0, equip: 0, total: 10 },
+    aspd: { base: 1.0, level: 0, upgrade: 0, equip: 0, total: 1.0 },
+    def: { base: 2, level: 0, upgrade: 0, equip: 0, total: 2 },
+    hp: { base: 100, level: 0, upgrade: 0, equip: 0, total: 100 },
+    regen: { base: 1.0, level: 0, upgrade: 0, equip: 0, total: 1.0 }
+};
 
 // =========================================================================
 // 3. ユーティリティ & モーダル
@@ -207,10 +218,15 @@ function addLog(msg, colorClass = 'text-zinc-300') {
     }
 }
 
-function showModal(title, message, buttons = [{ text: 'OK', className: 'bg-amber-700 hover:bg-amber-600 text-white' }], stackButtons = false) {
+function showModal(title, message, buttons = [{ text: 'OK', className: 'bg-amber-700 hover:bg-amber-600 text-white' }], stackButtons = false, isHtml = false) {
     const overlay = document.getElementById('modal-overlay');
     document.getElementById('modal-title').textContent = title;
-    document.getElementById('modal-message').textContent = message;
+    const msgEl = document.getElementById('modal-message');
+    if (isHtml) {
+        msgEl.innerHTML = message;
+    } else {
+        msgEl.textContent = message;
+    }
     const btnContainer = document.getElementById('modal-buttons');
     btnContainer.innerHTML = '';
     btnContainer.className = stackButtons
@@ -246,21 +262,40 @@ function getUpgradeCost(key) {
 
 function recalcStats() {
     const lv = state.level;
-    let atk = 10 + (lv - 1) * 3 + state.upgrades.atk * 4;
-    let aspd = 1.0 + state.upgrades.aspd * 0.08;
-    let def = 2 + (lv - 1) * 1 + state.upgrades.def * 2;
-    let hp = 100 + (lv - 1) * 20 + state.upgrades.hp * 28;
-    let regen = 1.0 + (lv - 1) * 0.3 + state.upgrades.regen * 1.2;
+    const base = { atk: 10, aspd: 1.0, def: 2, hp: 100, regen: 1.0 };
+    const levelBonus = {
+        atk: (lv - 1) * 3,
+        aspd: 0,
+        def: (lv - 1) * 1,
+        hp: (lv - 1) * 20,
+        regen: Number(((lv - 1) * 0.3).toFixed(1))
+    };
+    const upgradeBonus = {
+        atk: state.upgrades.atk * 4,
+        aspd: Number((state.upgrades.aspd * 0.08).toFixed(2)),
+        def: state.upgrades.def * 2,
+        hp: state.upgrades.hp * 28,
+        regen: Number((state.upgrades.regen * 1.2).toFixed(1))
+    };
+    const equipBonus = { atk: 0, aspd: 0, def: 0, hp: 0, regen: 0 };
 
     for (const slot of SLOTS) {
         const item = state.equipped[slot.id];
         if (!item) continue;
-        atk += item.stats.atk || 0;
-        aspd += item.stats.aspd || 0;
-        def += item.stats.def || 0;
-        hp += item.stats.hp || 0;
-        regen += item.stats.regen || 0;
+        equipBonus.atk += item.stats.atk || 0;
+        equipBonus.aspd += item.stats.aspd || 0;
+        equipBonus.def += item.stats.def || 0;
+        equipBonus.hp += item.stats.hp || 0;
+        equipBonus.regen += item.stats.regen || 0;
     }
+    equipBonus.aspd = Number(equipBonus.aspd.toFixed(2));
+    equipBonus.regen = Number(equipBonus.regen.toFixed(1));
+
+    const atk = base.atk + levelBonus.atk + upgradeBonus.atk + equipBonus.atk;
+    const aspd = base.aspd + levelBonus.aspd + upgradeBonus.aspd + equipBonus.aspd;
+    const def = base.def + levelBonus.def + upgradeBonus.def + equipBonus.def;
+    const hp = base.hp + levelBonus.hp + upgradeBonus.hp + equipBonus.hp;
+    const regen = base.regen + levelBonus.regen + upgradeBonus.regen + equipBonus.regen;
 
     computed = {
         atk: Math.max(1, Math.round(atk)),
@@ -270,10 +305,69 @@ function recalcStats() {
         regen: Math.max(0, Number(regen.toFixed(1)))
     };
 
+    statBreakdown = {
+        atk: { base: base.atk, level: levelBonus.atk, upgrade: upgradeBonus.atk, equip: equipBonus.atk, total: computed.atk },
+        aspd: { base: base.aspd, level: levelBonus.aspd, upgrade: upgradeBonus.aspd, equip: equipBonus.aspd, total: computed.aspd },
+        def: { base: base.def, level: levelBonus.def, upgrade: upgradeBonus.def, equip: equipBonus.def, total: computed.def },
+        hp: { base: base.hp, level: levelBonus.hp, upgrade: upgradeBonus.hp, equip: equipBonus.hp, total: computed.hp },
+        regen: { base: base.regen, level: levelBonus.regen, upgrade: upgradeBonus.regen, equip: equipBonus.regen, total: computed.regen }
+    };
+
     runtime.playerMaxHp = computed.hp;
     if (runtime.playerHp > runtime.playerMaxHp) runtime.playerHp = runtime.playerMaxHp;
 
     updateStatusUI();
+}
+
+function showStatBreakdown(key) {
+    const panel = document.getElementById('stat-detail-panel');
+    if (!panel) return;
+
+    if (!key) {
+        selectedStatKey = null;
+        panel.classList.add('hidden');
+        panel.innerHTML = '';
+        document.querySelectorAll('.stat-detail-btn').forEach(b => b.classList.remove('ring-1', 'ring-amber-400'));
+        return;
+    }
+
+    const meta = {
+        atk: { label: '攻撃力 (ATK)', color: 'text-rose-400', digits: 0 },
+        aspd: { label: '攻撃速度 (ASPD)', color: 'text-sky-400', digits: 2, capNote: '（上限: 8.00）' },
+        def: { label: '防御力 (DEF)', color: 'text-amber-400', digits: 0 },
+        hp: { label: '最大体力 (HP)', color: 'text-emerald-400', digits: 0 },
+        regen: { label: '秒間回復 (REGEN)', color: 'text-teal-300', digits: 1, unit: '/秒' }
+    }[key];
+    const d = statBreakdown[key];
+    if (!meta || !d) return;
+
+    selectedStatKey = key;
+    const fmt = (v) => meta.digits > 0 ? v.toFixed(meta.digits) : formatNum(v);
+    const unit = meta.unit || '';
+
+    panel.innerHTML = `
+      <div class="flex items-center justify-between border-b border-zinc-800 pb-1 mb-0.5">
+        <span class="font-bold ${meta.color}">${meta.label} の内訳</span>
+        <button type="button" id="btn-close-stat-detail" class="text-zinc-400 hover:text-zinc-100 px-1">✕</button>
+      </div>
+      <div class="flex justify-between text-zinc-300"><span>基礎値</span><span class="tabular-nums">${fmt(d.base)}${unit}</span></div>
+      <div class="flex justify-between text-zinc-300"><span>レベル補正 (Lv.${state.level})</span><span class="tabular-nums">+${fmt(d.level)}${unit}</span></div>
+      <div class="flex justify-between text-zinc-300"><span>ゴールド強化 (Lv.${state.upgrades[key]})</span><span class="tabular-nums">+${fmt(d.upgrade)}${unit}</span></div>
+      <div class="flex justify-between text-zinc-300"><span>装備補正</span><span class="tabular-nums">+${fmt(d.equip)}${unit}</span></div>
+      <div class="flex justify-between font-bold text-zinc-100 border-t border-zinc-800 pt-1 mt-0.5">
+        <span>合計${meta.capNote || ''}</span>
+        <span class="tabular-nums ${meta.color}">${fmt(d.total)}${unit}</span>
+      </div>
+    `;
+    panel.classList.remove('hidden');
+
+    document.querySelectorAll('.stat-detail-btn').forEach(b => {
+        b.classList.toggle('ring-1', b.dataset.stat === key);
+        b.classList.toggle('ring-amber-400', b.dataset.stat === key);
+    });
+
+    const closeBtn = document.getElementById('btn-close-stat-detail');
+    if (closeBtn) closeBtn.onclick = () => showStatBreakdown(null);
 }
 
 // =========================================================================
@@ -870,6 +964,175 @@ function drawWeapon(x, y, weaponTypeId) {
     ctx.restore();
 }
 
+function drawBackground(w, h, groundY, biomeIdx, biome, now, isLite) {
+    ctx.save();
+
+    switch (biomeIdx) {
+        case 0: { // 静寂の草原（月・遠景の丘・木・草の粒子）
+            // 月
+            ctx.fillStyle = 'rgba(254, 249, 195, 0.85)';
+            ctx.beginPath();
+            ctx.arc(w * 0.18, h * 0.22, Math.min(w, h) * 0.09, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = 'rgba(254, 249, 195, 0.12)';
+            ctx.beginPath();
+            ctx.arc(w * 0.18, h * 0.22, Math.min(w, h) * 0.16, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 遠景の丘
+            ctx.fillStyle = 'rgba(20, 42, 34, 0.75)';
+            ctx.beginPath();
+            ctx.moveTo(0, groundY);
+            ctx.quadraticCurveTo(w * 0.25, groundY - h * 0.26, w * 0.55, groundY - h * 0.08);
+            ctx.quadraticCurveTo(w * 0.8, groundY - h * 0.22, w, groundY - h * 0.06);
+            ctx.lineTo(w, groundY);
+            ctx.closePath();
+            ctx.fill();
+
+            // 近景の丘
+            ctx.fillStyle = 'rgba(22, 46, 35, 0.9)';
+            ctx.beginPath();
+            ctx.moveTo(0, groundY);
+            ctx.quadraticCurveTo(w * 0.18, groundY - h * 0.14, w * 0.42, groundY);
+            ctx.quadraticCurveTo(w * 0.72, groundY - h * 0.16, w, groundY);
+            ctx.closePath();
+            ctx.fill();
+            break;
+        }
+        case 1: { // 幽暗の洞窟（鍾乳石・岩柱・淡い鉱石の光）
+            ctx.fillStyle = 'rgba(15, 15, 18, 0.7)';
+            // 上の鍾乳石
+            for (let i = 0; i < 8; i++) {
+                const x = (i + 0.3) * (w / 8);
+                const len = h * (0.14 + (i % 3) * 0.08);
+                const bw = w * 0.045;
+                ctx.beginPath();
+                ctx.moveTo(x - bw, 0);
+                ctx.lineTo(x + bw, 0);
+                ctx.lineTo(x, len);
+                ctx.closePath();
+                ctx.fill();
+            }
+            // 遠景の岩柱
+            ctx.fillStyle = 'rgba(24, 24, 27, 0.65)';
+            ctx.fillRect(w * 0.12, 0, w * 0.06, groundY);
+            ctx.fillRect(w * 0.82, 0, w * 0.05, groundY);
+            // 光る鉱石
+            ctx.fillStyle = 'rgba(148, 163, 184, 0.45)';
+            ctx.beginPath();
+            ctx.arc(w * 0.15, groundY - h * 0.32, 3, 0, Math.PI * 2);
+            ctx.arc(w * 0.84, groundY - h * 0.45, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+            break;
+        }
+        case 2: { // 忘却の古城（城のシルエット・窓明かり・満月）
+            ctx.fillStyle = 'rgba(226, 232, 240, 0.18)';
+            ctx.beginPath();
+            ctx.arc(w * 0.5, h * 0.25, Math.min(w, h) * 0.14, 0, Math.PI * 2);
+            ctx.fill();
+            // 城壁・尖塔
+            ctx.fillStyle = 'rgba(15, 13, 28, 0.78)';
+            ctx.fillRect(w * 0.35, groundY - h * 0.38, w * 0.3, h * 0.38);
+            ctx.fillRect(w * 0.22, groundY - h * 0.5, w * 0.09, h * 0.5);
+            ctx.fillRect(w * 0.69, groundY - h * 0.46, w * 0.09, h * 0.46);
+            ctx.beginPath();
+            ctx.moveTo(w * 0.22, groundY - h * 0.5);
+            ctx.lineTo(w * 0.265, groundY - h * 0.66);
+            ctx.lineTo(w * 0.31, groundY - h * 0.5);
+            ctx.moveTo(w * 0.69, groundY - h * 0.46);
+            ctx.lineTo(w * 0.735, groundY - h * 0.62);
+            ctx.lineTo(w * 0.78, groundY - h * 0.46);
+            ctx.fill();
+            // 窓明かり
+            ctx.fillStyle = 'rgba(251, 191, 36, 0.45)';
+            ctx.fillRect(w * 0.258, groundY - h * 0.38, 6, 10);
+            ctx.fillRect(w * 0.728, groundY - h * 0.34, 6, 10);
+            ctx.fillRect(w * 0.49, groundY - h * 0.24, 8, 12);
+            break;
+        }
+        case 3: { // 灼熱の溶岩（火山シルエット・溶岩の輝き）
+            ctx.fillStyle = 'rgba(42, 10, 10, 0.75)';
+            ctx.beginPath();
+            ctx.moveTo(0, groundY);
+            ctx.lineTo(w * 0.2, groundY - h * 0.32);
+            ctx.lineTo(w * 0.36, groundY - h * 0.14);
+            ctx.lineTo(w * 0.62, groundY - h * 0.44);
+            ctx.lineTo(w * 0.76, groundY - h * 0.44);
+            ctx.lineTo(w, groundY - h * 0.1);
+            ctx.lineTo(w, groundY);
+            ctx.closePath();
+            ctx.fill();
+            // 火口の照り返し
+            const glow = ctx.createRadialGradient(w * 0.69, groundY - h * 0.44, 4, w * 0.69, groundY - h * 0.44, w * 0.22);
+            glow.addColorStop(0, 'rgba(251, 146, 60, 0.5)');
+            glow.addColorStop(1, 'transparent');
+            ctx.fillStyle = glow;
+            ctx.fillRect(0, 0, w, groundY);
+            break;
+        }
+        case 4: { // 深淵の回廊（魔法陣・浮遊するモノリス）
+            ctx.strokeStyle = 'rgba(232, 121, 249, 0.22)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(w * 0.5, h * 0.46, Math.min(w, h) * 0.28, now * 0.2, now * 0.2 + Math.PI * 1.6);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(w * 0.5, h * 0.46, Math.min(w, h) * 0.2, -now * 0.3, -now * 0.3 + Math.PI * 1.4);
+            ctx.stroke();
+            // 浮遊する柱
+            ctx.fillStyle = 'rgba(24, 16, 38, 0.8)';
+            const bob1 = Math.sin(now * 1.5) * 6;
+            const bob2 = Math.cos(now * 1.3) * 6;
+            ctx.fillRect(w * 0.1, groundY - h * 0.52 + bob1, w * 0.04, h * 0.26);
+            ctx.fillRect(w * 0.86, groundY - h * 0.48 + bob2, w * 0.04, h * 0.22);
+            break;
+        }
+        case 5: { // 天空の神殿（雲海・神殿の列柱・差し込む光）
+            // 光の筋
+            const beam = ctx.createLinearGradient(w * 0.5, 0, w * 0.5, groundY);
+            beam.addColorStop(0, 'rgba(186, 230, 253, 0.22)');
+            beam.addColorStop(1, 'transparent');
+            ctx.fillStyle = beam;
+            ctx.beginPath();
+            ctx.moveTo(w * 0.38, 0);
+            ctx.lineTo(w * 0.62, 0);
+            ctx.lineTo(w * 0.74, groundY);
+            ctx.lineTo(w * 0.26, groundY);
+            ctx.closePath();
+            ctx.fill();
+            // 列柱
+            ctx.fillStyle = 'rgba(224, 242, 254, 0.16)';
+            for (const ratio of [0.14, 0.28, 0.72, 0.86]) {
+                ctx.fillRect(w * ratio - 8, 0, 16, groundY);
+            }
+            // 雲海
+            ctx.fillStyle = 'rgba(240, 249, 255, 0.18)';
+            ctx.beginPath();
+            ctx.arc(w * 0.2, groundY, w * 0.16, Math.PI, Math.PI * 2);
+            ctx.arc(w * 0.5, groundY, w * 0.2, Math.PI, Math.PI * 2);
+            ctx.arc(w * 0.82, groundY, w * 0.18, Math.PI, Math.PI * 2);
+            ctx.fill();
+            break;
+        }
+    }
+
+    // 浮遊する環境パーティクル（軽量化モード時は非表示）
+    if (!isLite) {
+        ctx.fillStyle = biome.accent + '66';
+        for (let i = 0; i < 10; i++) {
+            const seed = i * 97.3;
+            const px = ((seed * 13 + now * (biomeIdx === 3 ? 8 : 4) * (i % 2 ? 1 : -1)) % w + w) % w;
+            const py = ((seed * 7 - now * (10 + (i % 4) * 5)) % groundY + groundY) % groundY;
+            const r = 1.2 + (i % 3) * 0.8;
+            ctx.beginPath();
+            ctx.arc(px, py, r, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+
+    ctx.restore();
+}
+
 function renderCanvas(dt) {
     const w = canvas.width;
     const h = canvas.height;
@@ -891,6 +1154,11 @@ function renderCanvas(dt) {
     grad.addColorStop(1, biome.skyBot);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
+
+    // バイオームごとの背景装飾
+    const isLite = !!(state.settings && state.settings.liteMode);
+    const biomeIdx = Math.floor((state.floor - 1) / 10) % BIOMES.length;
+    drawBackground(w, h, groundY, biomeIdx, biome, now, isLite);
 
     // 地面
     ctx.fillStyle = biome.ground;
@@ -1448,6 +1716,7 @@ function updateStatusUI() {
     document.getElementById('stat-def').textContent = formatNum(computed.def);
     document.getElementById('stat-hp').textContent = formatNum(computed.hp);
     document.getElementById('stat-regen').textContent = computed.regen.toFixed(1);
+    if (selectedStatKey) showStatBreakdown(selectedStatKey);
 }
 
 function formatStatsInline(stats) {
@@ -1875,7 +2144,7 @@ function init() {
     const sortSelectEl = document.getElementById('inv-sort-select');
     const sortOrderEl = document.getElementById('inv-sort-order');
     if (sortSelectEl) sortSelectEl.value = invSort;
-    if (sortOrderEl) sortOrderEl.textContent = invSortAsc ? '↑' : '↓';
+    if (sortOrderEl) sortOrderEl.textContent = invSortAsc ? '▲' : '▼';
 
     recalcStats();
     runtime.playerHp = runtime.playerMaxHp;
@@ -1907,12 +2176,33 @@ function init() {
     document.getElementById('btn-start-help').addEventListener('click', () => {
         showModal(
             'あそびかた',
-            '・自動攻撃でモンスターと戦います。戦闘画面をタップすると追加攻撃！\n' +
-            '・敵を倒すとゴールド・経験値・装備がドロップします。\n' +
-            '・「装備・荷物」タブで装備を付け替えたり、不要な装備を売却できます。\n' +
-            '・「ステータス強化」タブでゴールドを使って基本ステータスを強化できます。\n' +
-            '・各階層の5ステージ目はBOSS戦！100階層制覇でエンドレスモードが解放されます。',
-            [{ text: '閉じる', className: 'bg-amber-700 hover:bg-amber-600 text-white' }]
+            `
+            <div class="flex flex-col gap-2 text-xs leading-relaxed">
+              <div class="bg-zinc-950/70 border border-zinc-800 rounded-lg px-3 py-2">
+                <div class="font-bold text-amber-300 mb-0.5">基本バトル</div>
+                <div class="text-zinc-300">自動攻撃でモンスターと戦います。戦闘画面をタップすると追加攻撃！</div>
+              </div>
+              <div class="bg-zinc-950/70 border border-zinc-800 rounded-lg px-3 py-2">
+                <div class="font-bold text-emerald-400 mb-0.5">ドロップ報酬</div>
+                <div class="text-zinc-300">敵を倒すとゴールド・経験値・装備が手に入ります。</div>
+              </div>
+              <div class="bg-zinc-950/70 border border-zinc-800 rounded-lg px-3 py-2">
+                <div class="font-bold text-sky-400 mb-0.5">装備・荷物の管理</div>
+                <div class="text-zinc-300"><span class="text-zinc-100 font-bold">「装備」</span>で装着・解除、<span class="text-zinc-100 font-bold">「荷物」</span>で付け替えや売却ができます。</div>
+              </div>
+              <div class="bg-zinc-950/70 border border-zinc-800 rounded-lg px-3 py-2">
+                <div class="font-bold text-rose-400 mb-0.5">ステータス強化</div>
+                <div class="text-zinc-300"><span class="text-zinc-100 font-bold">「強化」</span>タブでゴールドを使い、基本ステータスを強化できます。</div>
+              </div>
+              <div class="bg-zinc-950/70 border border-zinc-800 rounded-lg px-3 py-2">
+                <div class="font-bold text-purple-400 mb-0.5">BOSS戦・エンドレス</div>
+                <div class="text-zinc-300">各階層の5ステージ目はBOSS戦！100階層制覇でエンドレスモードが解放されます。</div>
+              </div>
+            </div>
+            `,
+            [{ text: '閉じる', className: 'bg-amber-700 hover:bg-amber-600 text-white' }],
+            false,
+            true
         );
     });
 
@@ -1951,16 +2241,48 @@ function init() {
     });
 
     // タブ切り替え
+    let panelOpen = !state.settings || state.settings.panelOpen !== false;
+    const mainLayout = document.getElementById('main-layout');
+    const sidePanel = document.getElementById('side-panel');
+    const panelsWrapper = document.getElementById('tab-panels-wrapper');
+    const togglePanelBtn = document.getElementById('btn-toggle-panel');
+
+    function setPanelOpen(open, shouldSave = true) {
+        panelOpen = open;
+        if (shouldSave) {
+            if (!state.settings) state.settings = createInitialState().settings;
+            state.settings.panelOpen = open;
+            saveGame();
+        }
+        mainLayout.classList.toggle('panel-collapsed', !open);
+        panelsWrapper.classList.toggle('hidden', !open);
+        sidePanel.classList.toggle('flex-1', open);
+        sidePanel.classList.toggle('lg:h-full', open);
+        sidePanel.classList.toggle('shrink-0', !open);
+        togglePanelBtn.textContent = open ? '▼' : '▲';
+        resizeCanvas();
+        renderCanvas(0);
+    }
+    // 起動時に保存された開閉状態を反映
+    setPanelOpen(panelOpen, false);
+
+    togglePanelBtn.addEventListener('click', () => {
+        setPanelOpen(!panelOpen);
+    });
+
     document.querySelectorAll('.tab-btn').forEach(btn => {
         btn.addEventListener('click', () => {
+            const targetTab = btn.dataset.tab;
+            if (!panelOpen) setPanelOpen(true);
+
             document.querySelectorAll('.tab-btn').forEach(b => {
-                b.className = 'tab-btn py-3 text-zinc-400 border-b-2 border-transparent hover:text-zinc-200 transition';
+                b.className = 'tab-btn py-2 sm:py-3 text-zinc-400 border-b-2 border-transparent hover:text-zinc-200 transition';
             });
-            btn.className = 'tab-btn py-3 text-amber-300 border-b-2 border-amber-400 bg-zinc-900/80 transition';
+            btn.className = 'tab-btn py-2 sm:py-3 text-amber-300 border-b-2 border-amber-400 bg-zinc-900/80 transition';
             document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
-            document.getElementById('tab-' + btn.dataset.tab).classList.remove('hidden');
-            if (btn.dataset.tab === 'upgrade') renderUpgradeUI();
-            if (btn.dataset.tab === 'stats') updateStatsTabUI();
+            document.getElementById('tab-' + targetTab).classList.remove('hidden');
+            if (targetTab === 'upgrade') renderUpgradeUI();
+            if (targetTab === 'stats') updateStatsTabUI();
         });
     });
 
@@ -1969,6 +2291,14 @@ function init() {
         state.stageLocked = !state.stageLocked;
         updateStageUI();
         saveGame();
+    });
+
+    // 5大ステータス詳細内訳
+    document.querySelectorAll('.stat-detail-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const key = btn.dataset.stat;
+            showStatBreakdown(selectedStatKey === key ? null : key);
+        });
     });
 
     // 階層・ステージ移動 (1-1形式)
@@ -2052,8 +2382,8 @@ function init() {
             invFilter = btn.dataset.filter;
             document.querySelectorAll('.inv-filter-btn').forEach(b => {
                 b.className = b.dataset.filter === invFilter
-                    ? 'inv-filter-btn text-[10px] px-2 py-0.5 rounded bg-amber-700 text-white font-bold transition'
-                    : 'inv-filter-btn text-[10px] px-2 py-0.5 rounded bg-zinc-800 text-zinc-300 hover:bg-zinc-700 transition';
+                    ? 'inv-filter-btn text-[10px] px-2 py-1 rounded bg-amber-700 text-white font-bold transition'
+                    : 'inv-filter-btn text-[10px] px-2 py-1 rounded bg-zinc-800 text-zinc-300 hover:bg-zinc-700 transition';
             });
             renderInventoryUI();
         });
@@ -2070,7 +2400,7 @@ function init() {
     document.getElementById('inv-sort-order').addEventListener('click', (e) => {
         invSortAsc = !invSortAsc;
         state.settings.invSortAsc = invSortAsc;
-        e.currentTarget.textContent = invSortAsc ? '↑' : '↓';
+        e.currentTarget.textContent = invSortAsc ? '▲' : '▼';
         renderInventoryUI();
     });
 
@@ -2110,7 +2440,9 @@ function init() {
 
     // セーブ引継ぎ: インポート
     document.getElementById('btn-import-save').addEventListener('click', () => {
-        const code = document.getElementById('input-save-code').value.trim();
+        const input = document.getElementById('input-save-code');
+        const code = input.value.trim();
+        input.value = '';
         if (!code) {
             addLog('引継ぎコードを入力してください。', 'text-amber-300');
             return;
@@ -2132,10 +2464,11 @@ function init() {
             renderUpgradeUI();
             updateStatsTabUI();
             applyLogVisibility();
+            setPanelOpen(!state.settings || state.settings.panelOpen !== false, false);
             const sortSelectEl = document.getElementById('inv-sort-select');
             const sortOrderEl = document.getElementById('inv-sort-order');
             if (sortSelectEl) sortSelectEl.value = invSort;
-            if (sortOrderEl) sortOrderEl.textContent = invSortAsc ? '↑' : '↓';
+            if (sortOrderEl) sortOrderEl.textContent = invSortAsc ? '▲' : '▼';
             addLog('セーブデータを復元しました！', 'text-emerald-400');
         } catch (e) {
             addLog('無効な引継ぎコードです。', 'text-red-400');

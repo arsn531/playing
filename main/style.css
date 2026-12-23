@@ -1,0 +1,58 @@
+body {
+    margin: 0;
+    height: 100vh;
+    color: #333;
+    user-select: none;
+}
+
+header {
+    position: sticky;
+    top: 0;
+    font-size: 2rem;
+    padding: 0.5rem 1rem;
+    background: #7fffd4;
+    border-bottom: 1px solid #6de2bb;
+}
+
+.main {
+    width: 100%;
+    max-width: 1000px;
+    margin: 1rem auto;
+    background: #fff;
+}
+
+.nowplay {
+    padding: 0.25rem 0.75rem;
+    border-radius: 100rem;
+    background: #6de2bb88;
+}
+
+#playgames {
+    padding: 0.75rem;
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+.panel {
+    color: #333;
+    text-decoration: none;
+    width: 12.85rem;
+    padding: 0.75rem;
+    border-radius: 1rem;
+    border: 1px solid #6de2bb;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+}
+
+.panel:hover {
+    background: #6de2bb33;
+}
+
+.title {
+    font-size: 1.25rem;
+    font-weight: 700;
+    padding-bottom: 0.25rem;
+    border-bottom: 1px solid #6de2bb;
+}
