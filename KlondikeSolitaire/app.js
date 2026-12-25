@@ -2133,7 +2133,7 @@
         }
 
         // 4.5. 選択中・カーソル中のカードアウトライン描画
-        const isMovingCard = drag.active || returningState.active || activeAnimations.length > 0 || isDrawingToWaste || undoWasteSlides.size > 0;
+        const isMovingCard = isAutoCompleting || drag.active || returningState.active || activeAnimations.length > 0 || isDrawingToWaste || undoWasteSlides.size > 0;
         if (!isMovingCard) {
             const outlineGap = Math.max(2, Math.min(4, Math.round(cw * 0.045)));
             if (kbSelected) {
